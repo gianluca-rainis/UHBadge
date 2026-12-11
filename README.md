@@ -6,6 +6,8 @@
 ![GitHub watchers](https://img.shields.io/github/watchers/gianluca-rainis/UHBadge)
 [![View PCB](images/pcbViewBadge.svg)](https://kicanvas.org/?repo=https://github.com/gianluca-rainis/UHBadge/blob/main/PCB)
 
+![UHBadge Picture](/images/UHBadgePicture.png)
+
 ![UHBadge Logo](/images/UHBadge.png)
 
 Universal Hacker Badge - The ultimate badge for hackers.
@@ -74,6 +76,8 @@ make -j$(sysctl -n hw.ncpu)
 You'll find the `UHBadge.uf2` file in the `firmware/build` directory.
 
 ## Hardware
+![UHBadge Picture](/images/UHBadgePicture.png)
+
 ### Schematic
 ![UHBadge Schematics](/images/UHBadgeSchematics.png)
 
