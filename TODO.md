@@ -1,0 +1,15 @@
+# TODO
+Things to fix for the **UHBadge *v2.0.0***
+
+## Critical fixes
+- [ ] Fix the alimentation of the board when the USB is connected to a computer (now the out is ~5V instead of 3.3V).
+
+## Hardware improvements
+- [ ] The connector of the battery is a `Molex_CLIK-Mate_502494-0270_1x02-1MP_P2.00mm_Horizontal` and is not compatible with most of the batteries. Need to change to a `JST-SH 2 pin` connector.
+
+## Firmware improvements
+- [ ] Improve all the functionality of the firmware.
+
+## Minor improvements
+- [ ] Change the e-ink display connector to an easier to connect (maybe).
+- [ ] Remove the little logos of UHBadge from the name of the project on top of the e-ink display (now are too small to be clearly visible).
