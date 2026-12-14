@@ -6,6 +6,7 @@ Things to fix for the **UHBadge *v2.0.0***
 
 ## Hardware improvements
 - [ ] The connector of the battery is a `Molex_CLIK-Mate_502494-0270_1x02-1MP_P2.00mm_Horizontal` and is not compatible with most of the batteries. Need to change to a `JST-SH 2 pin` connector.
+- [ ] Introduce the `TPS63031` on the `OUT` pin of the `MCP73871` to handle the power supply of the board when the USB is connected, and to handle the battery's power swings.
 
 ## Firmware improvements
 - [ ] Improve all the functionality of the firmware.

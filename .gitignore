@@ -39,3 +39,6 @@ firmware/build/*
 !firmware/build/*.uf2
 !BOM.csv
 !production/*
+
+PCB/.history/
+.history/
