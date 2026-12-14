@@ -1,7 +1,9 @@
 #include "eink.h"
-#include "hardware/spi.h"
 #include "hardware/gpio.h"
+#include "hardware/sync.h"
 #include "pico/stdlib.h"
+
+#include <string.h>
 
 // SSD1680 commands
 #define CMD_DRIVER_OUTPUT_CTRL 0x01
@@ -13,8 +15,6 @@
 #define CMD_DISPLAY_UPDATE_CTRL2 0x22
 #define CMD_WRITE_RAM_BW 0x24
 #define CMD_WRITE_RAM_OLD 0x26
-#define CMD_WRITE_VCOM 0x2C
-#define CMD_WRITE_LUT 0x32
 #define CMD_SET_RAM_X_ADDR 0x44
 #define CMD_SET_RAM_Y_ADDR 0x45
 #define CMD_SET_RAM_X_COUNTER 0x4E
@@ -22,21 +22,27 @@
 #define CMD_SLEEP 0x10
 #define CMD_BORDER_WAVEFORM 0x3C
 
+// Values of 0x22 (update sequence)
+#define UPDATE_FULL 0xF7 // full refresh
+#define UPDATE_PARTIAL 0xFF // partial refresh
+
 static const uint8_t* lastBuf = NULL;
 
-// LUT for partial refresh for standard 2.9" SSD1680.
-static const uint8_t LUT_PARTIAL[159] = {
-    0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x80, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, 0x00, 0x00, 0x22, 0x17, 0x41, 0xB0, 0x32, 0x36
-};
+// --- SPI software (way 0: low clock, data read on rising front, MSB first) ---
+
+static inline void einkClockDelay() {
+    busy_wait_at_least_cycles(6); // ~40ns with 150MHz
+}
+
+static inline void einkSpiWriteByte(uint8_t byte) {
+    for (int bit = 7; bit >= 0; bit--) {
+        gpio_put(GPIO_E_INK_SDA, (byte >> bit) & 1);
+        einkClockDelay();
+        gpio_put(GPIO_E_INK_SCL, 1);
+        einkClockDelay();
+        gpio_put(GPIO_E_INK_SCL, 0);
+    }
+}
 
 static inline void einkCsLow() {
     gpio_put(GPIO_E_INK_CS, 0);
@@ -58,9 +64,7 @@ static void einkSendCmd(uint8_t cmd) {
     einkDcCmd();
 
     einkCsLow();
-
-    spi_write_blocking(EINK_SPI_PORT, &cmd, 1);
-
+    einkSpiWriteByte(cmd);
     einkCsHigh();
 }
 
@@ -68,9 +72,7 @@ static void einkSendData(uint8_t data) {
     einkDcData();
 
     einkCsLow();
-
-    spi_write_blocking(EINK_SPI_PORT, &data, 1);
-
+    einkSpiWriteByte(data);
     einkCsHigh();
 }
 
@@ -79,25 +81,39 @@ static void einkSendDataBuf(const uint8_t* buf, size_t len) {
 
     einkCsLow();
 
-    spi_write_blocking(EINK_SPI_PORT, buf, len);
+    for (size_t i = 0; i < len; i++) {
+        einkSpiWriteByte(buf[i]);
+    }
 
     einkCsHigh();
 }
 
-void einkWaitBusy() {
+// BUSY: high = busy, low = ready
+bool einkWaitBusy() {
+    absolute_time_t deadline = make_timeout_time_ms(EINK_BUSY_TIMEOUT_MS);
+
     while (gpio_get(GPIO_E_INK_BUSY)) {
-        sleep_ms(5);
+        if (absolute_time_diff_us(get_absolute_time(), deadline) <= 0) {
+            return false;
+        }
+
+        sleep_ms(1);
     }
+
+    return true;
 }
 
-static void einkReset() {
+static bool einkReset() {
+    gpio_put(GPIO_E_INK_RST, 1);
+    sleep_ms(20);
+
     gpio_put(GPIO_E_INK_RST, 0);
-    sleep_ms(10);
+    sleep_ms(5);
 
     gpio_put(GPIO_E_INK_RST, 1);
-    sleep_ms(10);
+    sleep_ms(20);
 
-    einkWaitBusy();
+    return einkWaitBusy();
 }
 
 static void einkSetWindow(uint16_t x_start, uint16_t x_end, uint16_t y_start, uint16_t y_end) {
@@ -121,17 +137,6 @@ static void einkSetCursor(uint16_t x, uint16_t y) {
     einkSendData((y >> 8) & 0xFF);
 }
 
-static void einkLoadLut(const uint8_t* lut, size_t len) {
-    einkSendCmd(CMD_WRITE_LUT);
-    einkDcData();
-
-    einkCsLow();
-
-    spi_write_blocking(EINK_SPI_PORT, lut, len);
-
-    einkCsHigh();
-}
-
 void einkWriteFramebuffer(const uint8_t* buf) {
     einkSetWindow(0, EINK_WIDTH - 1, 0, EINK_HEIGHT - 1);
     einkSetCursor(0, 0);
@@ -151,14 +156,15 @@ void einkSyncOldRam(const uint8_t* buf) {
 }
 
 void einkClear() {
-    uint8_t blank[EINK_BUF_SIZE];
+    // static: einkWriteFramebuffer() remember the pointer and should not remain attached to a stack buffer
+    static uint8_t blank[EINK_BUF_SIZE];
 
-    for (size_t i = 0; i < EINK_BUF_SIZE; i++) {
-        blank[i] = 0xFF;
-    }
+    memset(blank, 0xFF, sizeof(blank)); // 0xFF = white
 
     einkWriteFramebuffer(blank);
     einkUpdate(false);
+
+    lastBuf = NULL;
 }
 
 void einkSleep() {
@@ -166,10 +172,15 @@ void einkSleep() {
     einkSendData(0x01);
 }
 
-void einkInit() {
-    spi_init(EINK_SPI_PORT, EINK_SPI_BAUDRATE);
-    gpio_set_function(GPIO_E_INK_SCL, GPIO_FUNC_SPI);
-    gpio_set_function(GPIO_E_INK_SDA, GPIO_FUNC_SPI);
+bool einkInit() {
+    // The SPI bus is software: SCL/SDA are simple GPIO outputs
+    gpio_init(GPIO_E_INK_SCL);
+    gpio_set_dir(GPIO_E_INK_SCL, GPIO_OUT);
+    gpio_put(GPIO_E_INK_SCL, 0); // Clock at rest low (mode 0)
+
+    gpio_init(GPIO_E_INK_SDA);
+    gpio_set_dir(GPIO_E_INK_SDA, GPIO_OUT);
+    gpio_put(GPIO_E_INK_SDA, 0);
 
     gpio_init(GPIO_E_INK_CS);
     gpio_set_dir(GPIO_E_INK_CS, GPIO_OUT);
@@ -177,17 +188,19 @@ void einkInit() {
 
     gpio_init(GPIO_E_INK_DC);
     gpio_set_dir(GPIO_E_INK_DC, GPIO_OUT);
+    gpio_put(GPIO_E_INK_DC, 1);
 
     gpio_init(GPIO_E_INK_RST);
     gpio_set_dir(GPIO_E_INK_RST, GPIO_OUT);
+    gpio_put(GPIO_E_INK_RST, 1);
 
     gpio_init(GPIO_E_INK_BUSY);
     gpio_set_dir(GPIO_E_INK_BUSY, GPIO_IN);
 
-    einkReset();
+    bool ok = einkReset();
 
     einkSendCmd(CMD_SW_RESET);
-    einkWaitBusy();
+    ok = einkWaitBusy() && ok;
 
     einkSendCmd(CMD_DRIVER_OUTPUT_CTRL);
     einkSendData((EINK_HEIGHT - 1) & 0xFF);
@@ -203,21 +216,41 @@ void einkInit() {
     einkSendData(0x05);
 
     einkSendCmd(CMD_TEMP_SENSOR_CTRL);
+    einkSendData(0x80); // Internal temperature sensor ON
+
+    // Display update control 1: second byte (0x80) select the source output mode S8-S167,
+    // required by the SSD1680 2.9" 128x296. Without the image isn't displayed correctly.
+    einkSendCmd(CMD_DISPLAY_UPDATE_CTRL1);
+    einkSendData(0x00);
     einkSendData(0x80);
 
     einkSetCursor(0, 0);
-    einkWaitBusy();
+    ok = einkWaitBusy() && ok;
+
+    return ok;
 }
 
 void einkUpdate(bool partial) {
     if (partial) {
-        einkLoadLut(LUT_PARTIAL, sizeof(LUT_PARTIAL));
+        einkSendCmd(CMD_BORDER_WAVEFORM);
+        einkSendData(0x80);
+
         einkSendCmd(CMD_DISPLAY_UPDATE_CTRL2);
-        einkSendData(0xFF);
+        einkSendData(UPDATE_PARTIAL);
     }
     else {
+        // The full refresh starts from a reference: the old RAM is aligned
+        // with the image that's going to be displayed, so the next partial
+        // refresh can be done correctly.
+        if (lastBuf != NULL) {
+            einkSyncOldRam(lastBuf);
+        }
+
+        einkSendCmd(CMD_BORDER_WAVEFORM);
+        einkSendData(0x05);
+
         einkSendCmd(CMD_DISPLAY_UPDATE_CTRL2);
-        einkSendData(0xF7);
+        einkSendData(UPDATE_FULL);
     }
 
     einkSendCmd(CMD_MASTER_ACTIVATION);
