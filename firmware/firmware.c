@@ -1,6 +1,7 @@
 #include "firmware.h"
 #include "ui/eink.h"
 #include "ui/ui.h"
+#include "tools/sdStructure.h"
 #include "hardware/gpio.h"
 #include "pico/stdlib.h"
 
@@ -92,6 +93,8 @@ void setup() {
 
     einkInit();
     einkClear();
+
+    sdStructureInit();
 
     uiInit();
 }

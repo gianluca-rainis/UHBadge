@@ -89,7 +89,7 @@ void contactsDataLoad(ContactsData* out) {
     out->found = true;
 
     const char* jsonEnd = jsonBuf + strlen(jsonBuf);
-    out->hasQrcode = findJsonStringFieldBounded(jsonBuf, jsonEnd, "qrcode", out->qrcodeData, sizeof(out->qrcodeData));
+    out->hasQrcode = findJsonStringFieldBounded(jsonBuf, jsonEnd, "qrcode", out->qrcodeData, sizeof(out->qrcodeData)) && out->qrcodeData[0] != '\0';
 
     const char* linksKey = strstr(jsonBuf, "\"links\"");
 

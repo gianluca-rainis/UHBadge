@@ -1,3 +1,5 @@
+#include "sdStructure.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -6,7 +8,7 @@
 
     #define BADGE_FIELD_MAX_LEN 40
     #define BADGE_IMAGE_PATH_MAX_LEN 128
-    #define BADGE_DATA_PATH "/UHBadge-main/badge.json"
+    #define BADGE_DATA_PATH SD_PATH_BADGE_JSON
 
     typedef struct {
         char topLeft[BADGE_FIELD_MAX_LEN];

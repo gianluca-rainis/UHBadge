@@ -13,10 +13,26 @@
         bool isDirectory;
     } StorageEntry;
     
+    typedef enum {
+        STORAGE_STATUS_NOT_MOUNTED,     // storageInit() has not been called yet
+        STORAGE_STATUS_OK,              // card found and filesystem mounted
+        STORAGE_STATUS_NO_CARD,         // the card does not answer (missing, or not seated)
+        STORAGE_STATUS_NO_FILESYSTEM,   // card found but not formatted as FAT
+        STORAGE_STATUS_ERROR            // any other mount error
+    } StorageStatus;
+
     bool storageInit();
+    StorageStatus storageGetStatus();
     bool storageReadTextFile(const char* path, char* buf, size_t bufSize);
     bool storageWriteTextFile(const char* path, const char* text);
     int storageListDir(const char* path, StorageEntry* out);
     bool storageReadBinaryFile(const char* path, uint8_t* buf, size_t bufSize, size_t* bytesRead);
     bool storageExists(const char* path);
+
+    // Creates the directory if it does not exist. Returns true if it was created or it already was a directory.
+    bool storageMakeDir(const char* path);
+
+    // Creates the file with the given content ONLY if it does not exist (an existing file is never touched).
+    // Returns true if the file exists after the call. If created is not NULL, it tells if the file was just created.
+    bool storageCreateTextFileIfMissing(const char* path, const char* text, bool* created);
 #endif

@@ -1,3 +1,5 @@
+#include "sdStructure.h"
+
 #include <stdbool.h>
 
 #ifndef UHBADGE_CONTACTS_DATA
@@ -5,7 +7,7 @@
 
     #include "../ui/framebuffer.h"
 
-    #define CONTACTS_JSON_PATH "/UHBadge-main/contacts.json"
+    #define CONTACTS_JSON_PATH SD_PATH_CONTACTS_JSON
     #define CONTACTS_MAX_LINKS 20
     #define CONTACTS_LABEL_MAX_LEN 24
     #define CONTACTS_VALUE_MAX_LEN 80

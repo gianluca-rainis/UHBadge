@@ -27,6 +27,7 @@ add_executable(UHBadge
 	tools/qrRender.c
 	tools/sd.c
 	tools/storage.c
+	tools/sdStructure.c
 	tools/wifi.c
 	tools/wifiNetworks.c
 	lib/fatfs/ff.c

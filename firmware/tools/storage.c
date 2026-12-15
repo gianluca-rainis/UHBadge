@@ -6,12 +6,37 @@
 
 static FATFS fatFs;
 static bool mounted = false;
+static StorageStatus status = STORAGE_STATUS_NOT_MOUNTED;
 
 bool storageInit() {
     FRESULT res = f_mount(&fatFs, "", 1);
+
     mounted = (res == FR_OK);
 
+    switch (res) {
+        case FR_OK:
+            status = STORAGE_STATUS_OK;
+            break;
+
+        case FR_NOT_READY:
+        case FR_DISK_ERR:
+            status = STORAGE_STATUS_NO_CARD;
+            break;
+
+        case FR_NO_FILESYSTEM:
+            status = STORAGE_STATUS_NO_FILESYSTEM;
+            break;
+
+        default:
+            status = STORAGE_STATUS_ERROR;
+            break;
+    }
+
     return mounted;
+}
+
+StorageStatus storageGetStatus() {
+    return status;
 }
 
 bool storageReadTextFile(const char* path, char* buf, size_t bufSize) {
@@ -121,6 +146,68 @@ bool storageExists(const char* path) {
     FILINFO info;
     
     return f_stat(path, &info) == FR_OK;
+}
+
+bool storageMakeDir(const char* path) {
+    if (!mounted) {
+        return false;
+    }
+
+    FRESULT res = f_mkdir(path);
+
+    if (res == FR_OK) {
+        return true;
+    }
+
+    if (res == FR_EXIST) {
+        FILINFO info;
+
+        return f_stat(path, &info) == FR_OK && (info.fattrib & AM_DIR) != 0;
+    }
+
+    return false;
+}
+
+bool storageCreateTextFileIfMissing(const char* path, const char* text, bool* created) {
+    if (created != NULL) {
+        *created = false;
+    }
+
+    if (!mounted) {
+        return false;
+    }
+
+    FIL file;
+    FRESULT res = f_open(&file, path, FA_WRITE | FA_CREATE_NEW);
+
+    if (res == FR_EXIST) {
+        FILINFO info;
+
+        // Already there: leave it untouched (but a directory with the same name is a problem)
+        return f_stat(path, &info) == FR_OK && (info.fattrib & AM_DIR) == 0;
+    }
+
+    if (res != FR_OK) {
+        return false;
+    }
+
+    size_t length = strlen(text);
+    UINT bytesWritten = 0;
+
+    FRESULT writeRes = f_write(&file, text, length, &bytesWritten);
+    FRESULT closeRes = f_close(&file);
+
+    if (writeRes != FR_OK || closeRes != FR_OK || bytesWritten != length) {
+        f_unlink(path); // do not leave a partial file: it would be taken as valid at the next boot
+
+        return false;
+    }
+
+    if (created != NULL) {
+        *created = true;
+    }
+
+    return true;
 }
 
 DWORD get_fattime(void) {
