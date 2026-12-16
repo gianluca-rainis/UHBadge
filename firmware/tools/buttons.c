@@ -20,3 +20,8 @@ bool buttonLeftPressed() {
 bool buttonRightPressed() {
     return !gpio_get(GPIO_RIGHT);
 }
+
+// Return if the button confirm is pressed
+bool buttonConfirmPressed() {
+    return !gpio_get(GPIO_CONFIRM);
+}

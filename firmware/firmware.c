@@ -29,6 +29,9 @@ void setup() {
     gpio_init(GPIO_RIGHT);
     gpio_set_dir(GPIO_RIGHT, GPIO_IN);
     gpio_pull_up(GPIO_RIGHT);
+    gpio_init(GPIO_CONFIRM);
+    gpio_set_dir(GPIO_CONFIRM, GPIO_IN);
+    gpio_pull_up(GPIO_CONFIRM);
 
     gpio_init(GPIO_NFC_SDA);
     gpio_set_dir(GPIO_NFC_SDA, GPIO_IN);
@@ -83,12 +86,6 @@ void setup() {
         * gpio_set_dir(GPIO_EXPANSION_ADC0, GPIO_IN);
         * gpio_init(GPIO_EXPANSION_ADC1);
         * gpio_set_dir(GPIO_EXPANSION_ADC1, GPIO_IN);
-    */
-
-    // Unconnected pins - decomment for nothing. Should be commented if not used (always, you can't use it).
-    /* 
-        * gpio_init(GPIO_UNCONNECTED_ADC2);
-        * gpio_set_dir(GPIO_UNCONNECTED_ADC2, GPIO_IN);
     */
 
     einkInit();

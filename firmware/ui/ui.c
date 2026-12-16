@@ -17,6 +17,7 @@ static bool prevUp = false;
 static bool prevDown = false;
 static bool prevLeft = false;
 static bool prevRight = false;
+static bool prevConfirm = false;
 
 int selected = 0;
 int scroll = 0;
@@ -91,21 +92,24 @@ static void truncateForLine(const char* text, char* out, size_t outSize, int max
     strncat(out, "...", outSize - strlen(out) - 1);
 }
 
-static void readButtonEdges(bool* upEdge, bool* downEdge, bool* leftEdge, bool* rightEdge) {
+static void readButtonEdges(bool* upEdge, bool* downEdge, bool* leftEdge, bool* rightEdge, bool* confirmEdge) {
     bool up = buttonUpPressed();
     bool down = buttonDownPressed();
     bool left = buttonLeftPressed();
     bool right = buttonRightPressed();
+    bool confirm = buttonConfirmPressed();
 
     *upEdge = up && !prevUp;
     *downEdge = down && !prevDown;
     *leftEdge = left && !prevLeft;
     *rightEdge = right && !prevRight;
+    *confirmEdge = confirm && !prevConfirm;
 
     prevUp = up;
     prevDown = down;
     prevLeft = left;
     prevRight = right;
+    prevConfirm = confirm;
 }
 
 static void handleCrossNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge) {
@@ -166,10 +170,18 @@ static void handleCrossNavigation(bool upEdge, bool downEdge, bool leftEdge, boo
     }
 }
 
-static void handleAppsMenuNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge) {
+static void handleAppsMenuNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge, bool confirmEdge) {
     int selectedRow = selected / MENU_COLS;
     int selectedCol = selected % MENU_COLS;
     int totalRows = (menuTotalElements + MENU_COLS - 1) / MENU_COLS;
+
+    if (confirmEdge) {
+        if (selected < menuTotalElements && apps[selected].open != NULL) {
+            apps[selected].open();
+
+            return;
+        }
+    }
 
     if (upEdge) {
         if (selectedRow > 0) {
@@ -220,7 +232,7 @@ static void handleAppsMenuNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     }
 }
 
-static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge) {
+static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge, bool confirmEdge) {
     if (upEdge) {
         if (contactSelectedLink == 0) {
             nfcClear();
@@ -244,7 +256,7 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
         }
     }
 
-    if (rightEdge) {
+    if (rightEdge || confirmEdge) {
         ContactsData contacts;
         contactsDataLoad(&contacts);
 
@@ -264,7 +276,7 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     }
 }
 
-static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge) {
+static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge, bool confirmEdge) {
     if (settingsMode == 0) {
         if (upEdge) {
             if (settingsFocus == 1) {
@@ -292,7 +304,7 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
             needsRedraw = true;
         }
 
-        if (leftEdge || rightEdge) {
+        if (leftEdge || rightEdge || confirmEdge) {
             if (settingsFocus == 0) {
                 bool newState = !wifiIsEnabled();
 
@@ -339,7 +351,7 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
         needsRedraw = true;
     }
 
-    if (rightEdge && scannedCount > 0) {
+    if ((rightEdge || confirmEdge) && scannedCount > 0) {
         SavedNetworksList saved;
         wifiNetworksLoad(&saved);
 
@@ -654,22 +666,22 @@ void uiInit() {
 }
 
 void uiUpdate() {
-    bool upEdge, downEdge, leftEdge, rightEdge;
+    bool upEdge, downEdge, leftEdge, rightEdge, confirmEdge;
     
-    readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge);
+    readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge, &confirmEdge);
 
-    if (!upEdge && !downEdge && !leftEdge && !rightEdge) {
+    if (!upEdge && !downEdge && !leftEdge && !rightEdge && !confirmEdge) {
         return;
     }
 
     if (currentScreen == SCREEN_APPS_MENU) {
-        handleAppsMenuNavigation(upEdge, downEdge, leftEdge, rightEdge);
+        handleAppsMenuNavigation(upEdge, downEdge, leftEdge, rightEdge, confirmEdge);
     }
     else if (currentScreen == SCREEN_CONTACT) {
-        handleContactsNavigation(upEdge, downEdge, leftEdge, rightEdge);
+        handleContactsNavigation(upEdge, downEdge, leftEdge, rightEdge, confirmEdge);
     }
     else if (currentScreen == SCREEN_SETTINGS) {
-        handleSettingsNavigation(upEdge, downEdge, leftEdge, rightEdge);
+        handleSettingsNavigation(upEdge, downEdge, leftEdge, rightEdge, confirmEdge);
     }
     else {
         handleCrossNavigation(upEdge, downEdge, leftEdge, rightEdge);

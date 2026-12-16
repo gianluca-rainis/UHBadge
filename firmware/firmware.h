@@ -40,7 +40,7 @@
     #define GPIO_EXPANSION_ADC0 26
     #define GPIO_EXPANSION_ADC1 27
     
-    #define GPIO_UNCONNECTED_ADC2 28
+    #define GPIO_CONFIRM 28
 
     #define GPIO_PI_RADIO_MODULE_SCLK 29
 

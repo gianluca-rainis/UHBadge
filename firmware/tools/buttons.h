@@ -7,4 +7,5 @@
     bool buttonDownPressed();
     bool buttonLeftPressed();
     bool buttonRightPressed();
+    bool buttonConfirmPressed();
 #endif
