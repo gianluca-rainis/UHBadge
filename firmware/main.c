@@ -7,17 +7,17 @@
     * GPIO3 - Expansion Pin
     * GPIO4 - SD CLK
     * GPIO5 - SD CMD
-    * GPIO6 - UP
-    * GPIO7 - DOWN
-    * GPIO8 - LEFT
-    * GPIO9 - RIGHT
+    * GPIO6 - UP (0 if pressed, need pull up)
+    * GPIO7 - DOWN (0 if pressed, need pull up)
+    * GPIO8 - LEFT (0 if pressed, need pull up)
+    * GPIO9 - RIGHT (0 if pressed, need pull up)
     * GPIO10 - NFC SDA
     * GPIO11 - NFC SCL
     * GPIO12 - NFC GPO
     * GPIO13 - E-INK BUSY
-    * GPIO14 - E-INK RST
-    * GPIO15 - E-INK D/C
-    * GPIO16 - E-INK CS
+    * GPIO14 - E-INK RST (Active Low)
+    * GPIO15 - E-INK D/C (Active Low)
+    * GPIO16 - E-INK CS (Active Low)
     * GPIO17 - E-INK SCL
     * GPIO18 - E-INK SDA
     * GPIO19 - SD DAT0
@@ -29,7 +29,7 @@
     * GPIO25 - Pi Radio Module CS
     * GPIO26/ADC0 - Expansion Pin
     * GPIO27/ADC1 - Expansion Pin
-    * GPIO28/ADC2 - UNCONNECTED
+    * GPIO28/ADC2 - CONFIRM (0 if pressed, need pull up)
     * GPIO29/ADC3 - Pi Radio Module SCLK
 */
 
