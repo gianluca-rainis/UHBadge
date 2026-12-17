@@ -3,14 +3,14 @@
 #include "hardware/sync.h"
 #include "pico/stdlib.h"
 
-#define CMD0 0 // GO_IDLE_STATE
-#define CMD8 8 // SEND_IF_COND
-#define CMD16 16 // SET_BLOCKLEN
-#define CMD17 17 // READ_SINGLE_BLOCK
-#define CMD24 24 // WRITE_BLOCK
-#define CMD55 55 // APP_CMD (before ACMD41)
-#define CMD58 58 // READ_OCR
-#define ACMD41 41 // SD_SEND_OP_COND (after CMD55)
+#define CMD0 0      // GO_IDLE_STATE
+#define CMD8 8      // SEND_IF_COND
+#define CMD16 16    // SET_BLOCKLEN
+#define CMD17 17    // READ_SINGLE_BLOCK
+#define CMD24 24    // WRITE_BLOCK
+#define CMD55 55    // APP_CMD (before ACMD41)
+#define CMD58 58    // READ_OCR
+#define ACMD41 41   // SD_SEND_OP_COND (after CMD55)
 
 #define SD_INIT_DELAY_CYCLES 190
 #define SD_FAST_DELAY_CYCLES 0

@@ -23,7 +23,7 @@
 #define CMD_BORDER_WAVEFORM 0x3C
 
 // Values of 0x22 (update sequence)
-#define UPDATE_FULL 0xF7 // full refresh
+#define UPDATE_FULL 0xF7    // full refresh
 #define UPDATE_PARTIAL 0xFF // partial refresh
 
 static const uint8_t* lastBuf = NULL;

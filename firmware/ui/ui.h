@@ -24,13 +24,13 @@
     } App;
 
     typedef enum {
-        SCREEN_BADGE,               // Main badge screen
-        SCREEN_CONTACT,             // Contact information screen
-        SCREEN_SETTINGS,            // Settings screen
-        SCREEN_GITHUB,              // GitHub profile screen - powered by GitHub API
-        SCREEN_GITHUB_STATS,        // GitHub statistics screen - powered by GitHub API
-        SCREEN_GITHUB_TROPHIES,     // GitHub trophies screen - powered by GitHub API
-        SCREEN_APPS_MENU            // Applications menu screen
+        SCREEN_BADGE,           // Main badge screen
+        SCREEN_CONTACT,         // Contact information screen
+        SCREEN_SETTINGS,        // Settings screen
+        SCREEN_GITHUB,          // GitHub profile screen - powered by GitHub API
+        SCREEN_GITHUB_STATS,    // GitHub statistics screen - powered by GitHub API
+        SCREEN_GITHUB_TROPHIES, // GitHub trophies screen - powered by GitHub API
+        SCREEN_APPS_MENU        // Applications menu screen
     } ScreenId;
 
     void uiInit();
