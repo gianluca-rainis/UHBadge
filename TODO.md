@@ -16,3 +16,4 @@ The battery shouldn't be connected directly both to the `MCP73871` and the 3v3 a
 ## Minor improvements
 - [ ] Change the e-ink display connector to an easier to connect (maybe).
 - [ ] Remove the little logos of UHBadge from the name of the project on top of the e-ink display (now are too small to be clearly visible).
+- [ ] Add an on/off switch to the board for when the battery is connected.
