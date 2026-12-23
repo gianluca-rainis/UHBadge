@@ -68,6 +68,9 @@ static void parseLinksArray(const char* arrayStart, const char* arrayEnd, Contac
         bool hasLabel = findJsonStringFieldBounded(objStart, objEnd, "label", link->label, sizeof(link->label));
         bool hasValue = findJsonStringFieldBounded(objStart, objEnd, "value", link->value, sizeof(link->value));
 
+        link->type[0] = '\0'; // optional field: it stays empty if the JSON does not have it
+        findJsonStringFieldBounded(objStart, objEnd, "type", link->type, sizeof(link->type));
+
         if (hasLabel && hasValue) {
             out->linkCount++;
         }

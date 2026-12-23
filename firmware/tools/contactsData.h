@@ -10,6 +10,7 @@
     #define CONTACTS_JSON_PATH SD_PATH_CONTACTS_JSON
     #define CONTACTS_MAX_LINKS 20
     #define CONTACTS_LABEL_MAX_LEN 24
+    #define CONTACTS_TYPE_MAX_LEN 12
     #define CONTACTS_VALUE_MAX_LEN 80
     #define CONTACTS_QR_MAX_LEN 128
 
@@ -19,6 +20,7 @@
     typedef struct {
         char label[CONTACTS_LABEL_MAX_LEN];
         char value[CONTACTS_VALUE_MAX_LEN];
+        char type[CONTACTS_TYPE_MAX_LEN]; // optional: "url", "email", "phone" or "text" (what is sent via NFC). Empty = guessed from the value
     } ContactLink;
 
     typedef struct {

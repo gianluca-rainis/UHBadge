@@ -2,6 +2,7 @@
 #include "ui/eink.h"
 #include "ui/ui.h"
 #include "tools/sdStructure.h"
+#include "tools/nfc.h"
 #include "hardware/gpio.h"
 #include "pico/stdlib.h"
 
@@ -92,6 +93,9 @@ void setup() {
     einkClear();
 
     sdStructureInit();
+
+    // NFC chip: if it does not answer, the contacts screen shows ERR when you try to send something
+    nfcInit();
 
     uiInit();
 }

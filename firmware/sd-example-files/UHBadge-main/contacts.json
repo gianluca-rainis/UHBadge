@@ -3,6 +3,9 @@
     "links": [
         { "label": "Website", "value": "yoursite.com" },
         { "label": "GitHub", "value": "github.com/your-github" },
-        { "label": "Email", "value": "email@email.com" }
+        { "label": "Email", "value": "email@email.com" },
+        { "label": "Phone", "value": "+00 000 000 0000" },
+        { "label": "VAT", "value": "XX01234567890", "type": "text" },
+        { "label": "Address", "value": "Random Street, San Francisco" }
     ]
 }

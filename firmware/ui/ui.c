@@ -25,7 +25,13 @@ int menuTotalElements = 0;
 
 static int contactSelectedLink = 0;
 static int contactVisibleLinkCount = 0;
-static bool contactIsTransmitting = false;
+typedef enum {
+    CONTACT_NFC_IDLE,    // nothing is being sent
+    CONTACT_NFC_SENDING, // the selected link is written on the tag and was read back correctly
+    CONTACT_NFC_ERROR    // the write failed (chip missing, busy or data not verified)
+} ContactNfcState;
+
+static ContactNfcState contactNfcState = CONTACT_NFC_IDLE;
 
 static int settingsFocus = 0; // 0 = WiFi, 1 = Bluetooth
 static int settingsMode = 0; // 0 = toggle, 1 = Wifi network list
@@ -125,7 +131,7 @@ static void handleCrossNavigation(bool upEdge, bool downEdge, bool leftEdge, boo
 
             if (downEdge) {
                 contactSelectedLink = 0;
-                contactIsTransmitting = false;
+                contactNfcState = CONTACT_NFC_IDLE;
                 
                 uiGoToScreen(SCREEN_CONTACT);
             }
@@ -236,7 +242,7 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     if (upEdge) {
         if (contactSelectedLink == 0) {
             nfcClear();
-            contactIsTransmitting = false;
+            contactNfcState = CONTACT_NFC_IDLE;
 
             uiGoToScreen(SCREEN_BADGE);
             
@@ -244,14 +250,14 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
         }
 
         contactSelectedLink--;
-        contactIsTransmitting = false;
+        contactNfcState = CONTACT_NFC_IDLE;
         needsRedraw = true;
     }
 
     if (downEdge) {
         if (contactSelectedLink < contactVisibleLinkCount - 1) {
             contactSelectedLink++;
-            contactIsTransmitting = false;
+            contactNfcState = CONTACT_NFC_IDLE;
             needsRedraw = true;
         }
     }
@@ -261,8 +267,9 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
         contactsDataLoad(&contacts);
 
         if (contactSelectedLink < contacts.linkCount) {
-            nfcWriteUri(contacts.links[contactSelectedLink].value);
-            contactIsTransmitting = true;
+            ContactLink* link = &contacts.links[contactSelectedLink];
+
+            contactNfcState = nfcSend(nfcKindFromString(link->type), link->value) ? CONTACT_NFC_SENDING : CONTACT_NFC_ERROR;
 
             needsRedraw = true;
         }
@@ -270,7 +277,7 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
 
     if (leftEdge) {
         nfcClear();
-        contactIsTransmitting = false;
+        contactNfcState = CONTACT_NFC_IDLE;
 
         needsRedraw = true;
     }
@@ -487,15 +494,27 @@ static void drawContactScreen() {
         char combined[CONTACTS_LABEL_MAX_LEN + CONTACTS_VALUE_MAX_LEN + 4];
         snprintf(combined, sizeof(combined), "%s: %s", contacts.links[i].label, contacts.links[i].value);
 
+        // On the selected line the state marker (TX / ERR) takes the end of the row: the text is cut before it
+        const char* marker = NULL;
+
+        if (isSelected && contactNfcState == CONTACT_NFC_SENDING) {
+            marker = "TX";
+        }
+        else if (isSelected && contactNfcState == CONTACT_NFC_ERROR) {
+            marker = "ERR";
+        }
+
+        int markerChars = marker != NULL ? (int)strlen(marker) + 1 : 0;
+
         char line[CONTACTS_MAX_LINE_CHARS + 4];
-        truncateForLine(combined, line, sizeof(line), CONTACTS_MAX_LINE_CHARS);
+        truncateForLine(combined, line, sizeof(line), CONTACTS_MAX_LINE_CHARS - markerChars);
 
         if (isSelected) {
             fbDrawRect(0, y - 1, EINK_WIDTH, CONTACTS_LINE_HEIGHT, true, FB_BLACK);
             fbDrawText(4, y, line, FB_WHITE, 0);
 
-            if (contactIsTransmitting) {
-                fbDrawText(EINK_WIDTH - 4 - 2 * (FB_FONT_WIDTH + 1), y, "TX", FB_WHITE, 0);
+            if (marker != NULL) {
+                fbDrawText(EINK_WIDTH - 4 - (int)strlen(marker) * (FB_FONT_WIDTH + 1), y, marker, FB_WHITE, 0);
             }
         }
         else {

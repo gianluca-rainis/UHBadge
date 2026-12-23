@@ -8,13 +8,42 @@
     #define UHBADGE_NFC
 
     #define NFC_I2C_PORT i2c1
-    #define NFC_I2C_BAUDRATE (100 * 1000)   // 100 kHz
+    #define NFC_I2C_BAUDRATE (100 * 1000) // 100 kHz
     #define NFC_ADDR_USER_MEMORY 0x53
     #define NFC_ADDR_SYSTEM_CONFIG 0x57
     #define NFC_MAX_URI_LEN 128
+    #define NFC_MAX_TEXT_LEN 128
 
-    void nfcInit();
+    #define NFC_I2C_TIMEOUT_US 10000
+    #define NFC_WRITE_TIMEOUT_MS 25 // the ST25DV write cycle is ~5 ms
+
+    typedef enum {
+        NFC_KIND_AUTO,
+        NFC_KIND_URL,
+        NFC_KIND_EMAIL,
+        NFC_KIND_PHONE,
+        NFC_KIND_TEXT
+    } NfcKind;
+
+    // Returns false if the ST25DV does not answer on the I2C bus
+    bool nfcInit();
+    bool nfcIsReady();
+
+    // Every write returns true only if the data was written and read back correctly
     bool nfcWriteUri(const char* uri);
+    bool nfcWriteText(const char* text);
+
+    // Builds the right NDEF record for the value and writes it:
+    //   URL   -> URI record (adds https:// if there is no scheme)
+    //   EMAIL -> URI record "mailto:"
+    //   PHONE -> URI record "tel:"
+    //   TEXT  -> Text record (the phone just shows it)
+    //   AUTO  -> guessed from the value
+    bool nfcSend(NfcKind kind, const char* value);
+
+    // "url", "email", "phone", "text" (case insensitive); anything else, or NULL, gives NFC_KIND_AUTO.
+    NfcKind nfcKindFromString(const char* name);
+
     bool nfcClear();
     bool nfcFieldDetected();
 #endif
