@@ -1,8 +1,8 @@
 /* 
     * Pinout:
     * 
-    * GPIO0 - Expansion Pin
-    * GPIO1 - Expansion Pin
+    * GPIO0 - Expansion Pin (used as UART TX by the serial console)
+    * GPIO1 - Expansion Pin (used as UART RX by the serial console)
     * GPIO2 - Expansion Pin
     * GPIO3 - Expansion Pin
     * GPIO4 - SD CLK

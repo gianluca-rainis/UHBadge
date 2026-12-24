@@ -21,6 +21,7 @@ add_executable(UHBadge
 	tools/badgeData.c
 	tools/ble.c
 	tools/buttons.c
+	tools/console.c
 	tools/contactsData.c
 	tools/diskio.c
 	tools/nfc.c
@@ -29,6 +30,7 @@ add_executable(UHBadge
 	tools/sd.c
 	tools/storage.c
 	tools/sdStructure.c
+	tools/textEdit.c
 	tools/wifi.c
 	tools/wifiNetworks.c
 	lib/fatfs/ff.c
@@ -51,5 +53,8 @@ target_link_libraries(UHBadge
 	pico_btstack_ble
     pico_btstack_cyw43
 )
+
+pico_enable_stdio_usb(UHBadge 1)
+pico_enable_stdio_uart(UHBadge 1)
 
 pico_add_extra_outputs(UHBadge)

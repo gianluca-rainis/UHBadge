@@ -17,6 +17,10 @@ static char lastAdvertisedName[BLE_MAX_NAME_LEN] = "UHBadge";
 static uint8_t advData[31];
 static uint8_t advDataLen = 0;
 
+static BleDevice* scannedDevices = NULL; // NULL when bleScanDevices() is not running
+static int scannedDevicesMax = 0;
+static int scannedDevicesCount = 0;
+
 static void buildAdvertisingData(const char* badgeName) {
     size_t nameLen = strlen(badgeName);
 
@@ -116,6 +120,62 @@ static void removeStaleBadges() {
     nearbyBadgeCount = writeIdx;
 }
 
+static void readDeviceName(const uint8_t* data, uint8_t len, char* nameOut) {
+    ad_context_t context;
+
+    for (ad_iterator_init(&context, len, data); ad_iterator_has_more(&context); ad_iterator_next(&context)) {
+        uint8_t type = ad_iterator_get_data_type(&context);
+
+        if (type != BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME && type != BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME) {
+            continue;
+        }
+
+        size_t nameLen = ad_iterator_get_data_len(&context);
+
+        if (nameLen > BLE_DEVICE_NAME_MAX_LEN - 1) {
+            nameLen = BLE_DEVICE_NAME_MAX_LEN - 1;
+        }
+
+        memcpy(nameOut, ad_iterator_get_data(&context), nameLen);
+        nameOut[nameLen] = '\0';
+
+        return;
+    }
+}
+
+static void recordScannedDevice(const bd_addr_t address, int8_t rssi, const uint8_t* data, uint8_t len) {
+    BleDevice* device = NULL;
+
+    for (int i = 0; i < scannedDevicesCount; i++) {
+        if (memcmp(scannedDevices[i].address, address, BLE_ADDRESS_LEN) == 0) {
+            device = &scannedDevices[i];
+        }
+    }
+
+    if (device == NULL) {
+        if (scannedDevicesCount >= scannedDevicesMax) {
+            return;
+        }
+
+        device = &scannedDevices[scannedDevicesCount++];
+
+        memset(device, 0, sizeof(BleDevice));
+        memcpy(device->address, address, BLE_ADDRESS_LEN);
+    }
+
+    device->rssi = rssi;
+
+    char badgeName[BLE_MAX_NAME_LEN];
+
+    if (parseUhbadgeAdvertising(data, len, badgeName)) {
+        device->isBadge = true;
+        strcpy(device->name, badgeName);
+    }
+    else {
+        readDeviceName(data, len, device->name);
+    }
+}
+
 static void packetHandler(uint8_t packetType, uint16_t channel, uint8_t* packet, uint16_t size) {
     if (packetType != HCI_EVENT_PACKET) {
         return;
@@ -136,6 +196,13 @@ static void packetHandler(uint8_t packetType, uint16_t channel, uint8_t* packet,
 
         if (parseUhbadgeAdvertising(data, dataLen, name)) {
             upsertNearbyBadge(name, rssi);
+        }
+
+        if (scannedDevices != NULL) {
+            bd_addr_t address;
+
+            gap_event_advertising_report_get_address(packet, address);
+            recordScannedDevice(address, rssi, data, dataLen);
         }
     }
 }
@@ -190,6 +257,33 @@ bool bleStartScanning() {
     gap_start_scan();
 
     return true;
+}
+
+int bleScanDevices(BleDevice* out, int maxCount, uint32_t durationMs) {
+    if (!bleEnabledFlag) {
+        return 0;
+    }
+
+    scannedDevicesMax = maxCount;
+    scannedDevicesCount = 0;
+    scannedDevices = out;
+
+    // Active scan: many devices send their name only when asked for it
+    gap_set_scan_parameters(1, 0x0060, 0x0030);
+    gap_start_scan();
+
+    absolute_time_t deadline = make_timeout_time_ms(durationMs);
+
+    while (!time_reached(deadline)) {
+        radioPoll();
+        sleep_ms(5);
+    }
+
+    scannedDevices = NULL;
+
+    bleStartScanning();
+
+    return scannedDevicesCount;
 }
 
 void blePoll() {

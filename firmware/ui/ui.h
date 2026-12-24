@@ -36,4 +36,7 @@
     void uiInit();
     void uiUpdate();
     void uiGoToScreen(ScreenId screen);
+
+    // Draws the current screen again at the next uiUpdate(). Use fullRefresh if something else was drawn on the display.
+    void uiRequestRedraw(bool fullRefresh);
 #endif

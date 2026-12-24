@@ -8,7 +8,7 @@
     #define WIFI_NETWORKS_JSON_PATH SD_PATH_NETWORKS_JSON
     #define WIFI_NETWORKS_MAX 20
     #define WIFI_NETWORKS_SSID_MAX_LEN 33
-    #define WIFI_NETWORKS_PASSWORD_MAX_LEN 64
+    #define WIFI_NETWORKS_PASSWORD_MAX_LEN 65 // a WPA2 key can also be given as 64 hex digits
 
     typedef struct {
         char ssid[WIFI_NETWORKS_SSID_MAX_LEN];
@@ -20,6 +20,19 @@
         int count;
     } SavedNetworksList;
 
+    typedef enum {
+        WIFI_NETWORKS_OK,
+        WIFI_NETWORKS_NOT_FOUND,
+        WIFI_NETWORKS_FULL,
+        WIFI_NETWORKS_INVALID,      // wrong length, or characters that the JSON parser does not support
+        WIFI_NETWORKS_NOT_EDITABLE, // networks.json has entries that would be lost by rewriting it
+        WIFI_NETWORKS_FILE_ERROR    // networks.json could not be written
+    } WifiNetworksResult;
+
     void wifiNetworksLoad(SavedNetworksList* out);
     bool wifiNetworksFind(const SavedNetworksList* list, const char* ssid, char* passwordOut);
+
+    // If the network is already saved, its password is replaced. An empty password means an open network.
+    WifiNetworksResult wifiNetworksAdd(const char* ssid, const char* password);
+    WifiNetworksResult wifiNetworksRemove(const char* ssid);
 #endif

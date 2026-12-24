@@ -20,7 +20,7 @@
     bool einkInit();
     void einkClear();
     void einkWriteFramebuffer(const uint8_t* buf);
-    void einkUpdate(bool partial);
+    bool einkUpdate(bool partial); // false if the display did not finish in time
     void einkSyncOldRam(const uint8_t* buf);
     void einkSleep();
     bool einkWaitBusy();

@@ -73,6 +73,14 @@ void uiGoToScreen(ScreenId screen) {
     needsRedraw = true;
 }
 
+void uiRequestRedraw(bool fullRefresh) {
+    needsRedraw = true;
+
+    if (fullRefresh) {
+        firstFullRefreshDone = false;
+    }
+}
+
 static void truncateForLine(const char* text, char* out, size_t outSize, int maxChars) {
     size_t len = strlen(text);
 
@@ -686,9 +694,9 @@ static void renderCurrentScreen() {
 void uiInit() {
     menuTotalElements = sizeof(apps) / sizeof(App);
     currentScreen = SCREEN_BADGE;
-    needsRedraw = true;
 
     renderCurrentScreen();
+    needsRedraw = false;
 }
 
 void uiUpdate() {
@@ -696,7 +704,7 @@ void uiUpdate() {
     
     readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge, &confirmEdge);
 
-    if (!upEdge && !downEdge && !leftEdge && !rightEdge && !confirmEdge) {
+    if (!upEdge && !downEdge && !leftEdge && !rightEdge && !confirmEdge && !needsRedraw) {
         return;
     }
 

@@ -230,7 +230,7 @@ bool einkInit() {
     return ok;
 }
 
-void einkUpdate(bool partial) {
+bool einkUpdate(bool partial) {
     if (partial) {
         einkSendCmd(CMD_BORDER_WAVEFORM);
         einkSendData(0x80);
@@ -254,9 +254,12 @@ void einkUpdate(bool partial) {
     }
 
     einkSendCmd(CMD_MASTER_ACTIVATION);
-    einkWaitBusy();
+    
+    bool finished = einkWaitBusy();
 
     if (partial && lastBuf != NULL) {
         einkSyncOldRam(lastBuf);
     }
+
+    return finished;
 }

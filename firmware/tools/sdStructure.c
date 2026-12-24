@@ -84,6 +84,8 @@ SdStructureStatus sdStructureInit() {
     for (int i = 0; i < SD_FILE_COUNT; i++) {
         bool created = false;
 
+        storageRecoverFile(files[i].path);
+
         if (!storageCreateTextFileIfMissing(files[i].path, files[i].defaultContent, &created)) {
             status = SD_STRUCTURE_ERROR;
 

@@ -112,6 +112,14 @@ WifiState wifiGetState() {
     return currentState;
 }
 
+bool wifiGetIpAddress(char* out, size_t outSize) {
+    if (currentState != WIFI_STATE_CONNECTED) {
+        return false;
+    }
+
+    return ip4addr_ntoa_r(netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]), out, outSize) != NULL;
+}
+
 void wifiPoll() {
     if (!wifiEnabledFlag || currentState == WIFI_STATE_FAILED) {
         return;

@@ -15,9 +15,24 @@
         uint32_t lastSeenMs;    // timestamp from last advertising
     } NearbyBadge;
 
+    #define BLE_MAX_DEVICES 32
+    #define BLE_DEVICE_NAME_MAX_LEN 32
+    #define BLE_ADDRESS_LEN 6
+
+    typedef struct {
+        uint8_t address[BLE_ADDRESS_LEN];
+        char name[BLE_DEVICE_NAME_MAX_LEN]; // empty if the device does not say it
+        int8_t rssi;
+        bool isBadge;                       // true if it is another UHBadge
+    } BleDevice;
+
     bool bleInit();
     bool bleStartAdvertising(const char* badgeName);
     bool bleStartScanning();
+
+    // Lists every BLE device around, not only the UHBadges. Blocks for durationMs. Needs the Bluetooth enabled.
+    int bleScanDevices(BleDevice* out, int maxCount, uint32_t durationMs);
+
     void blePoll();
     int bleGetNearbyBadges(NearbyBadge* out);
     bool bleIsEnabled();

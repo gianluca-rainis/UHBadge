@@ -6,6 +6,7 @@
 #include "tools/radio.h"
 #include "tools/wifi.h"
 #include "tools/ble.h"
+#include "tools/console.h"
 #include "hardware/gpio.h"
 #include "pico/stdlib.h"
 
@@ -15,6 +16,9 @@
     This function is runned only once at the start of the program.
 */
 void setup() {
+    stdio_init_all();
+    gpio_pull_up(GPIO_EXPANSION_2); // UART RX: without the pull up a disconnected pin would be read as random input
+
     // Initialize the GPIO pins
     gpio_init(GPIO_SD_CLK);
     gpio_set_dir(GPIO_SD_CLK, GPIO_OUT);
@@ -77,6 +81,7 @@ void setup() {
     gpio_set_dir(GPIO_PI_RADIO_MODULE_SCLK, GPIO_OUT);
 
     // Expansion pins - decomment for use. Should be commented if not used.
+    // The pins 1 and 2 are used by the serial console: to use them disable the stdio UART in CMakeLists.txt.
     /* 
         * gpio_init(GPIO_EXPANSION_1);
         * gpio_set_dir(GPIO_EXPANSION_1, GPIO_OUT);
@@ -101,6 +106,8 @@ void setup() {
     nfcInit();
 
     uiInit();
+
+    consoleInit();
 }
 
 /* 
@@ -113,5 +120,5 @@ void loop() {
 
     uiUpdate();
 
-    sleep_ms(20);
+    consolePoll(20);
 }

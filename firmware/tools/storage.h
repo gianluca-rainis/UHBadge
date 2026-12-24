@@ -24,7 +24,20 @@
     bool storageInit();
     StorageStatus storageGetStatus();
     bool storageReadTextFile(const char* path, char* buf, size_t bufSize);
+
+    // Like storageReadTextFile(), but fails if the file does not fit in buf or is not a text file.
+    // To be used before modifying and rewriting a file, so that no part of it gets lost.
+    bool storageReadEntireTextFile(const char* path, char* buf, size_t bufSize);
+
+    // Reads up to bufSize bytes from the given offset. At the end of the file bytesRead is 0.
+    bool storageReadChunk(const char* path, uint32_t offset, uint8_t* buf, size_t bufSize, size_t* bytesRead);
+
+    // Writes a temporary file and then puts it in place of the old one, which is lost only when the new one is complete.
     bool storageWriteTextFile(const char* path, const char* text);
+
+    // Completes a storageWriteTextFile() interrupted (for example by a power loss) before its last step.
+    void storageRecoverFile(const char* path);
+
     int storageListDir(const char* path, StorageEntry* out);
     bool storageReadBinaryFile(const char* path, uint8_t* buf, size_t bufSize, size_t* bytesRead);
     bool storageExists(const char* path);

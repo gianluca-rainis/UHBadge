@@ -2,7 +2,10 @@
 #include "../lib/fatfs/ff.h"
 #include "sd.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#define STORAGE_TEMP_PATH_MAX_LEN 256
 
 static FATFS fatFs;
 static bool mounted = false;
@@ -64,23 +67,99 @@ bool storageReadTextFile(const char* path, char* buf, size_t bufSize) {
     return true;
 }
 
-bool storageWriteTextFile(const char* path, const char* text) {
+bool storageReadEntireTextFile(const char* path, char* buf, size_t bufSize) {
+    FILINFO info;
+
+    if (!mounted || f_stat(path, &info) != FR_OK || info.fsize >= bufSize) {
+        return false;
+    }
+
+    return storageReadTextFile(path, buf, bufSize) && strlen(buf) == info.fsize;
+}
+
+bool storageReadChunk(const char* path, uint32_t offset, uint8_t* buf, size_t bufSize, size_t* bytesRead) {
     if (!mounted) {
         return false;
     }
 
     FIL file;
 
-    if (f_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+    if (f_open(&file, path, FA_READ) != FR_OK) {
         return false;
     }
 
-    UINT bytesWritten = 0;
-    FRESULT res = f_write(&file, text, strlen(text), &bytesWritten);
+    UINT read = 0;
+    FRESULT res = f_lseek(&file, offset);
+
+    if (res == FR_OK) {
+        res = f_read(&file, buf, bufSize, &read);
+    }
 
     f_close(&file);
 
-    return (res == FR_OK) && (bytesWritten == strlen(text));
+    *bytesRead = read;
+
+    return res == FR_OK;
+}
+
+static bool buildTempPath(const char* path, char* out) {
+    int length = snprintf(out, STORAGE_TEMP_PATH_MAX_LEN, "%s.tmp", path);
+
+    return length > 0 && length < STORAGE_TEMP_PATH_MAX_LEN;
+}
+
+bool storageWriteTextFile(const char* path, const char* text) {
+    char tempPath[STORAGE_TEMP_PATH_MAX_LEN];
+    FILINFO info;
+
+    if (!mounted || !buildTempPath(path, tempPath)) {
+        return false;
+    }
+
+    if (f_stat(path, &info) == FR_OK && (info.fattrib & (AM_DIR | AM_RDO)) != 0) {
+        return false;
+    }
+
+    FIL file;
+
+    if (f_open(&file, tempPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+        return false;
+    }
+
+    size_t length = strlen(text);
+    UINT bytesWritten = 0;
+
+    FRESULT writeRes = f_write(&file, text, length, &bytesWritten);
+    FRESULT closeRes = f_close(&file);
+
+    if (writeRes != FR_OK || closeRes != FR_OK || bytesWritten != length) {
+        f_unlink(tempPath);
+
+        return false;
+    }
+
+    // f_rename() does not replace an existing file
+    FRESULT unlinkRes = f_unlink(path);
+
+    if (unlinkRes != FR_OK && unlinkRes != FR_NO_FILE) {
+        f_unlink(tempPath);
+
+        return false;
+    }
+
+    return f_rename(tempPath, path) == FR_OK;
+}
+
+void storageRecoverFile(const char* path) {
+    char tempPath[STORAGE_TEMP_PATH_MAX_LEN];
+
+    if (!mounted || !buildTempPath(path, tempPath)) {
+        return;
+    }
+
+    if (!storageExists(path) && storageExists(tempPath)) {
+        f_rename(tempPath, path);
+    }
 }
 
 int storageListDir(const char* path, StorageEntry* out) {

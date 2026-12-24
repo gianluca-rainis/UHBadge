@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef UHBADGE_WIFI
@@ -23,6 +24,7 @@
     bool wifiConnectFromStorage();
     void wifiDisconnect();
     WifiState wifiGetState();
+    bool wifiGetIpAddress(char* out, size_t outSize);
     void wifiPoll();
     bool wifiIsEnabled();
     void wifiSetEnabled(bool enabled);
