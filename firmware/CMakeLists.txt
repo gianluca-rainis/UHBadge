@@ -50,6 +50,7 @@ target_link_libraries(UHBadge
     hardware_spi
     hardware_gpio
 	hardware_i2c
+	hardware_watchdog
 	pico_cyw43_arch_lwip_poll
 	pico_btstack_ble
     pico_btstack_cyw43

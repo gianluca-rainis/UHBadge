@@ -16,6 +16,8 @@
     // Partial refreshes leave ghosting on the e-ink: after this many, the next redraw is a full refresh (~2.3s)
     #define UI_MAX_PARTIAL_REFRESHES 10
 
+    #define UI_DISPLAY_SLEEP_MS 10000 // time without redraws after which the display controller is turned off
+
     #define LIST_LINE_HEIGHT 12
     #define LIST_MAX_LINE_CHARS ((EINK_WIDTH - 8) / (FB_FONT_WIDTH + 1))
     #define LIST_TEXT_MAX_LEN 128

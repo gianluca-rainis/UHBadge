@@ -7,7 +7,7 @@
 
     #define BLE_MAX_NAME_LEN 20         // Limit of the badge name length
     #define BLE_MAX_NEARBY_BADGES 16    // Max number of nearby badges to track (for memory reasons)
-    #define BLE_NEARBY_TIMEOUT_MS 10000 // Time to consider a badge "nearby" since last seen (in milliseconds)
+    #define BLE_NEARBY_TIMEOUT_MS 60000 // Time to consider a badge "nearby" since last seen (in milliseconds)
 
     typedef struct {
         char name[BLE_MAX_NAME_LEN];

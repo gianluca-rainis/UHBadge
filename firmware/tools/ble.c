@@ -1,17 +1,20 @@
 #include "ble.h"
 #include "radio.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #include <btstack.h>
 #include <string.h>
 
 #define UHBADGE_BLE_COMPANY_ID 0xFFFF
+#define BLE_STOP_TIMEOUT_MS 2000
 #define UHBADGE_BLE_MAGIC "UHBG" // recognize other UHBadges
 
 static btstack_packet_callback_registration_t hciEventCallbackRegistration;
 static NearbyBadge nearbyBadges[BLE_MAX_NEARBY_BADGES];
 static int nearbyBadgeCount = 0;
 static bool bleEnabledFlag = false;
+static bool stackConfigured = false;
 static char lastAdvertisedName[BLE_MAX_NAME_LEN] = "UHBadge";
 
 static uint8_t advData[31];
@@ -207,11 +210,35 @@ static void packetHandler(uint8_t packetType, uint16_t channel, uint8_t* packet,
     }
 }
 
-bool bleInit() {
-    static bool stackConfigured = false;
-    static bool poweredOn = false;
+// Turns off the controller and prepares the stack to be started again from the beginning.
+static void bleStop() {
+    hci_power_control(HCI_POWER_OFF);
 
-    if (!radioInit()) {
+    absolute_time_t deadline = make_timeout_time_ms(BLE_STOP_TIMEOUT_MS);
+
+    while (hci_get_state() != HCI_STATE_OFF) {
+        if (time_reached(deadline)) {
+            return; // the radio stays on: removing the driver under a running stack would block the firmware
+        }
+
+        watchdog_update();
+        radioPoll();
+        sleep_ms(5);
+    }
+
+    // Without this, after a restart of the driver the stack would not be registered to receive its events
+    hci_remove_event_handler(&hciEventCallbackRegistration);
+    sm_deinit();
+    btstack_crypto_deinit();
+    l2cap_deinit();
+
+    stackConfigured = false;
+
+    radioRelease(RADIO_USER_BLE);
+}
+
+bool bleInit() {
+    if (!radioInit(RADIO_USER_BLE)) {
         return false;
     }
 
@@ -225,11 +252,13 @@ bool bleInit() {
         stackConfigured = true;
     }
 
-    if (!poweredOn) {
-        poweredOn = hci_power_control(HCI_POWER_ON) == 0;
+    if (hci_power_control(HCI_POWER_ON) != 0) {
+        bleStop();
+
+        return false;
     }
 
-    return poweredOn;
+    return true;
 }
 
 bool bleStartAdvertising(const char* badgeName) {
@@ -252,8 +281,9 @@ bool bleStartAdvertising(const char* badgeName) {
 }
 
 bool bleStartScanning() {
-    // 30 ms every 60 ms: a continuous scan would leave no radio time to the WiFi
-    gap_set_scan_parameters(0, 0x0060, 0x0030);
+    // 30 ms every 300 ms: receiving is what consumes the most, and it also takes radio time from the WiFi.
+    // The other badges are found more slowly, so BLE_NEARBY_TIMEOUT_MS has to be long.
+    gap_set_scan_parameters(0, 0x01E0, 0x0030);
     gap_start_scan();
 
     return true;
@@ -268,13 +298,14 @@ int bleScanDevices(BleDevice* out, int maxCount, uint32_t durationMs) {
     scannedDevicesCount = 0;
     scannedDevices = out;
 
-    // Active scan: many devices send their name only when asked for it
+    // Active scan: many devices send their name only when asked for it. It is short, so it can use the radio more
     gap_set_scan_parameters(1, 0x0060, 0x0030);
     gap_start_scan();
 
     absolute_time_t deadline = make_timeout_time_ms(durationMs);
 
     while (!time_reached(deadline)) {
+        watchdog_update();
         radioPoll();
         sleep_ms(5);
     }
@@ -317,6 +348,9 @@ void bleSetEnabled(bool enabled) {
     else {
         gap_advertisements_enable(0);
         gap_stop_scan();
+        bleStop();
+
+        nearbyBadgeCount = 0;
     }
 
     bleEnabledFlag = enabled;

@@ -44,6 +44,10 @@
 
     #define GPIO_PI_RADIO_MODULE_SCLK 29
 
+    // If the firmware stops for this long, the badge restarts. The functions that can wait for longer
+    // must call watchdog_update(), but only inside loops that surely end.
+    #define WATCHDOG_TIMEOUT_MS 8000
+
     // Main functions
     void setup();
     void loop();

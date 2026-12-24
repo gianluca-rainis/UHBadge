@@ -1,6 +1,7 @@
 #include "eink.h"
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #include <string.h>
@@ -27,6 +28,9 @@
 #define UPDATE_PARTIAL 0xFF // partial refresh
 
 static const uint8_t* lastBuf = NULL;
+
+static bool isAsleep = false;
+static uint8_t shownImage[EINK_BUF_SIZE]; // what is on the display now: the partial refresh after a sleep needs it
 
 // --- SPI software (way 0: low clock, data read on rising front, MSB first) ---
 
@@ -97,6 +101,7 @@ bool einkWaitBusy() {
             return false;
         }
 
+        watchdog_update();
         sleep_ms(1);
     }
 
@@ -137,7 +142,18 @@ static void einkSetCursor(uint16_t x, uint16_t y) {
     einkSendData((y >> 8) & 0xFF);
 }
 
+static void einkWake() {
+    isAsleep = false;
+
+    einkInit(); // only the hardware reset ends the deep sleep
+    einkSyncOldRam(shownImage);
+}
+
 void einkWriteFramebuffer(const uint8_t* buf) {
+    if (isAsleep) {
+        einkWake();
+    }
+
     einkSetWindow(0, EINK_WIDTH - 1, 0, EINK_HEIGHT - 1);
     einkSetCursor(0, 0);
 
@@ -168,8 +184,14 @@ void einkClear() {
 }
 
 void einkSleep() {
+    if (isAsleep) {
+        return;
+    }
+
     einkSendCmd(CMD_SLEEP);
     einkSendData(0x01);
+
+    isAsleep = true;
 }
 
 bool einkInit() {
@@ -259,6 +281,10 @@ bool einkUpdate(bool partial) {
 
     if (partial && lastBuf != NULL) {
         einkSyncOldRam(lastBuf);
+    }
+
+    if (lastBuf != NULL) {
+        memcpy(shownImage, lastBuf, sizeof(shownImage));
     }
 
     return finished;

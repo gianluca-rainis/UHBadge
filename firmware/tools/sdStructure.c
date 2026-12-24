@@ -1,6 +1,7 @@
 #include "sdStructure.h"
 #include "sd.h"
 #include "storage.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #define SD_POLL_INTERVAL_MS 1000
@@ -87,6 +88,8 @@ SdStructureStatus sdStructureInit() {
 
     for (int i = 0; i < SD_FILE_COUNT; i++) {
         bool created = false;
+
+        watchdog_update(); // with a faulty card every file can wait for several timeouts
 
         storageRecoverFile(files[i].path);
 

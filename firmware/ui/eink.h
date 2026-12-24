@@ -22,6 +22,8 @@
     void einkWriteFramebuffer(const uint8_t* buf);
     bool einkUpdate(bool partial); // false if the display did not finish in time
     void einkSyncOldRam(const uint8_t* buf);
+
+    // Turns off the display controller; the image stays visible. The next einkWriteFramebuffer() wakes it up.
     void einkSleep();
     bool einkWaitBusy();
 #endif

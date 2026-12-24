@@ -9,9 +9,11 @@
 #include "../tools/wifi.h"
 #include "../tools/wifiNetworks.h"
 #include "../tools/ble.h"
+#include "pico/stdlib.h"
 
 static ScreenId currentScreen = SCREEN_BADGE;
 static bool needsRedraw = true;
+static uint32_t lastRefreshMs = 0;
 static int partialRefreshCount = UI_MAX_PARTIAL_REFRESHES; // the first refresh must be full
 
 static bool prevUp = false;
@@ -760,6 +762,7 @@ static void renderCurrentScreen() {
     einkUpdate(isPartial);
 
     partialRefreshCount = isPartial ? partialRefreshCount + 1 : 0;
+    lastRefreshMs = to_ms_since_boot(get_absolute_time());
 }
 
 void uiInit() {
@@ -776,6 +779,10 @@ void uiUpdate() {
     readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge, &confirmEdge);
 
     if (!upEdge && !downEdge && !leftEdge && !rightEdge && !confirmEdge && !needsRedraw) {
+        if (to_ms_since_boot(get_absolute_time()) - lastRefreshMs > UI_DISPLAY_SLEEP_MS) {
+            einkSleep();
+        }
+
         return;
     }
 

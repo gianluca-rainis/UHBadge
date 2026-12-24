@@ -10,6 +10,7 @@
 #include "../ui/eink.h"
 #include "../ui/framebuffer.h"
 #include "../ui/ui.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #include <stdio.h>
@@ -45,6 +46,7 @@ static bool lastWasCarriageReturn = false;
 static EscapeState escapeState = ESCAPE_NONE;
 
 static char fileBuf[CONSOLE_FILE_MAX_LEN];
+static bool lastRestartByWatchdog = false;
 
 // Splits the next argument from the rest of the line. Quotes allow spaces: "My Network".
 static char* nextArgument(char** args) {
@@ -222,6 +224,8 @@ static void runCat(char* args) {
     size_t bytesRead = 0;
 
     do {
+        watchdog_update(); // a large file takes a long time on the UART
+
         if (!storageReadChunk(path, offset, chunk, sizeof(chunk), &bytesRead)) {
             printf("Cannot read %s\n", path);
 
@@ -596,10 +600,19 @@ static void runEink(char* args) {
     uiRequestRedraw(true);
 }
 
+static void runStatus(char* args) {
+    printf("Uptime: %lu s\n", (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000));
+    printf("Last restart: %s\n", lastRestartByWatchdog ? "watchdog (the firmware was blocked)" : "normal");
+    printf("SD: %s\n", sdStructureIsReady() ? "ready" : "not ready");
+    wifiPrintStatus();
+    printf("Bluetooth %s\n", bleIsEnabled() ? "on" : "off");
+}
+
 static void runHelp(char* args);
 
 static const Command commands[] = {
     { "help",           "help", runHelp },
+    { "status",         "status                             state of the badge", runStatus },
     { "badge",          "badge                              show the badge fields", runBadge },
     { "setUsername",    "setUsername <name>                 change firstName", runSetUsername },
     { "set",            "set <field> <value>                change a badge field", runSet },
@@ -743,7 +756,9 @@ static bool handleCharacter(char c) {
     return false;
 }
 
-void consoleInit() {
+void consoleInit(bool restartedByWatchdog) {
+    lastRestartByWatchdog = restartedByWatchdog;
+
     printf("\nUHBadge console: type help for the commands\n");
 
     if (!sdStructureIsReady()) {

@@ -8,6 +8,7 @@
 #include "tools/ble.h"
 #include "tools/console.h"
 #include "hardware/gpio.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #include <stdlib.h>
@@ -16,6 +17,10 @@
     This function is runned only once at the start of the program.
 */
 void setup() {
+    bool restartedByWatchdog = watchdog_enable_caused_reboot(); // to be read before enabling it again
+
+    watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
+
     stdio_init_all();
     gpio_pull_up(GPIO_EXPANSION_2); // UART RX: without the pull up a disconnected pin would be read as random input
 
@@ -107,13 +112,15 @@ void setup() {
 
     uiInit();
 
-    consoleInit();
+    consoleInit(restartedByWatchdog);
 }
 
 /* 
     This function is runned in a loop after the setup function.
 */
 void loop() {
+    watchdog_update();
+
     radioPoll();
     wifiPoll();
     blePoll();
