@@ -12,7 +12,7 @@
 
 static ScreenId currentScreen = SCREEN_BADGE;
 static bool needsRedraw = true;
-static bool firstFullRefreshDone = false;
+static int partialRefreshCount = UI_MAX_PARTIAL_REFRESHES; // the first refresh must be full
 
 static bool prevUp = false;
 static bool prevDown = false;
@@ -82,7 +82,7 @@ void uiRequestRedraw(bool fullRefresh) {
     needsRedraw = true;
 
     if (fullRefresh) {
-        firstFullRefreshDone = false;
+        partialRefreshCount = UI_MAX_PARTIAL_REFRESHES;
     }
 }
 
@@ -754,9 +754,12 @@ static void renderCurrentScreen() {
     }
 
     einkWriteFramebuffer(fbGetBuffer());
-    einkUpdate(!firstFullRefreshDone ? false : true);
 
-    firstFullRefreshDone = true;
+    bool isPartial = partialRefreshCount < UI_MAX_PARTIAL_REFRESHES;
+
+    einkUpdate(isPartial);
+
+    partialRefreshCount = isPartial ? partialRefreshCount + 1 : 0;
 }
 
 void uiInit() {
