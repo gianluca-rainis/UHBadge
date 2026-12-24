@@ -1,4 +1,5 @@
 #include "wifi.h"
+#include "radio.h"
 #include "storage.h"
 #include "pico/cyw43_arch.h"
 
@@ -15,7 +16,7 @@ typedef struct {
 } ScanContext;
 
 bool wifiInit() {
-    if (cyw43_arch_init()) {
+    if (!radioInit()) {
         currentState = WIFI_STATE_FAILED;
 
         return false;
@@ -23,19 +24,61 @@ bool wifiInit() {
 
     cyw43_arch_enable_sta_mode();
 
+    // cyw43_arch_enable_sta_mode() returns nothing: if the chip did not answer, the interface is still down
+    if ((cyw43_state.itf_state & (1 << CYW43_ITF_STA)) == 0) {
+        currentState = WIFI_STATE_FAILED;
+
+        return false;
+    }
+
     currentState = WIFI_STATE_DISCONNECTED;
 
     return true;
 }
 
 bool wifiConnect(const char* ssid, const char* password) {
+    if (!wifiEnabledFlag) {
+        return false;
+    }
+
+    // With the old link still up, the driver would report the new connection as successful right away
+    wifiDisconnect();
+
     currentState = WIFI_STATE_CONNECTING;
 
-    int result = cyw43_arch_wifi_connect_timeout_ms(ssid, password, CYW43_AUTH_WPA2_AES_PSK, WIFI_CONNECT_TIMEOUT_MS);
+    bool isOpen = password[0] == '\0';
+    int result = cyw43_arch_wifi_connect_timeout_ms(ssid, isOpen ? NULL : password, isOpen ? CYW43_AUTH_OPEN : CYW43_AUTH_WPA2_AES_PSK, WIFI_CONNECT_TIMEOUT_MS);
 
-    currentState = (result == 0) ? WIFI_STATE_CONNECTED : WIFI_STATE_FAILED;
+    if (result != 0) {
+        wifiDisconnect();
+        currentState = WIFI_STATE_FAILED;
 
-    return result == 0;
+        return false;
+    }
+
+    currentState = WIFI_STATE_CONNECTED;
+
+    return true;
+}
+
+void wifiDisconnect() {
+    if (!wifiEnabledFlag) {
+        return;
+    }
+
+    if (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN) {
+        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+
+        // The link goes down only when the chip confirms it
+        absolute_time_t deadline = make_timeout_time_ms(WIFI_DISCONNECT_TIMEOUT_MS);
+
+        while (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN && !time_reached(deadline)) {
+            radioPoll();
+            sleep_ms(10);
+        }
+    }
+
+    currentState = WIFI_STATE_DISCONNECTED;
 }
 
 bool wifiConnectFromStorage() {
@@ -70,7 +113,13 @@ WifiState wifiGetState() {
 }
 
 void wifiPoll() {
-    cyw43_arch_poll();
+    if (!wifiEnabledFlag || currentState == WIFI_STATE_FAILED) {
+        return;
+    }
+
+    bool linkUp = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_UP;
+
+    currentState = linkUp ? WIFI_STATE_CONNECTED : WIFI_STATE_DISCONNECTED;
 }
 
 bool wifiIsEnabled() {
@@ -78,10 +127,18 @@ bool wifiIsEnabled() {
 }
 
 void wifiSetEnabled(bool enabled) {
-    wifiEnabledFlag = enabled;
+    if (enabled == wifiEnabledFlag) {
+        return;
+    }
 
-    if (!enabled) {
-        currentState = WIFI_STATE_DISCONNECTED;
+    if (enabled) {
+        wifiEnabledFlag = wifiInit();
+    }
+    else {
+        wifiDisconnect();
+        cyw43_arch_disable_sta_mode();
+
+        wifiEnabledFlag = false;
     }
 }
 
@@ -118,7 +175,15 @@ static int scanResultCallback(void* env, const cyw43_ev_scan_result_t* result) {
 }
 
 int wifiScanNetworks(char ssidsOut[][WIFI_SSID_MAX_LEN], int maxCount) {
-    ScanContext ctx = { .ssidsOut = ssidsOut, .maxCount = maxCount, .foundCount = 0 };
+    if (!wifiEnabledFlag) {
+        return 0;
+    }
+
+    static ScanContext ctx;
+
+    ctx.ssidsOut = ssidsOut;
+    ctx.maxCount = maxCount;
+    ctx.foundCount = 0;
 
     cyw43_wifi_scan_options_t scanOptions;
     memset(&scanOptions, 0, sizeof(scanOptions));
@@ -132,7 +197,7 @@ int wifiScanNetworks(char ssidsOut[][WIFI_SSID_MAX_LEN], int maxCount) {
     uint32_t start = to_ms_since_boot(get_absolute_time());
 
     while (cyw43_wifi_scan_active(&cyw43_state)) {
-        cyw43_arch_poll();
+        radioPoll();
 
         if (to_ms_since_boot(get_absolute_time()) - start > WIFI_SCAN_TIMEOUT_MS) {
             break;

@@ -8,6 +8,7 @@
     #define WIFI_PASSWORD_MAX_LEN 64
     #define WIFI_CONNECT_TIMEOUT_MS 15000
     #define WIFI_SCAN_TIMEOUT_MS 10000
+    #define WIFI_DISCONNECT_TIMEOUT_MS 1000
     #define WIFI_SCAN_MAX_RESULTS 20
 
     typedef enum {
@@ -20,6 +21,7 @@
     bool wifiInit();
     bool wifiConnect(const char* ssid, const char* password);
     bool wifiConnectFromStorage();
+    void wifiDisconnect();
     WifiState wifiGetState();
     void wifiPoll();
     bool wifiIsEnabled();

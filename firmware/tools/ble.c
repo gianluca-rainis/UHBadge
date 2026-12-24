@@ -1,5 +1,6 @@
 #include "ble.h"
-#include "pico/cyw43_arch.h"
+#include "radio.h"
+#include "pico/stdlib.h"
 
 #include <btstack.h>
 #include <string.h>
@@ -47,10 +48,11 @@ static void buildAdvertisingData(const char* badgeName) {
 static bool parseUhbadgeAdvertising(const uint8_t* data, uint8_t len, char* nameOut) {
     uint8_t i = 0;
 
-    while (i < len) {
+    while (i + 1 < len) {
         uint8_t structLen = data[i];
 
-        if (structLen == 0) {
+        // The data comes from any nearby device
+        if (structLen == 0 || i + 1 + structLen > len) {
             break;
         }
 
@@ -139,19 +141,28 @@ static void packetHandler(uint8_t packetType, uint16_t channel, uint8_t* packet,
 }
 
 bool bleInit() {
-    if (cyw43_arch_init()) {
+    static bool stackConfigured = false;
+    static bool poweredOn = false;
+
+    if (!radioInit()) {
         return false;
     }
 
-    l2cap_init();
-    sm_init();
+    if (!stackConfigured) {
+        l2cap_init();
+        sm_init();
 
-    hciEventCallbackRegistration.callback = &packetHandler;
-    hci_add_event_handler(&hciEventCallbackRegistration);
+        hciEventCallbackRegistration.callback = &packetHandler;
+        hci_add_event_handler(&hciEventCallbackRegistration);
 
-    hci_power_control(HCI_POWER_ON);
+        stackConfigured = true;
+    }
 
-    return true;
+    if (!poweredOn) {
+        poweredOn = hci_power_control(HCI_POWER_ON) == 0;
+    }
+
+    return poweredOn;
 }
 
 bool bleStartAdvertising(const char* badgeName) {
@@ -174,15 +185,14 @@ bool bleStartAdvertising(const char* badgeName) {
 }
 
 bool bleStartScanning() {
-    gap_set_scan_parameters(0, 0x0030, 0x0030);
+    // 30 ms every 60 ms: a continuous scan would leave no radio time to the WiFi
+    gap_set_scan_parameters(0, 0x0060, 0x0030);
     gap_start_scan();
 
     return true;
 }
 
 void blePoll() {
-    btstack_run_loop_poll_data_sources_from_irq();
-
     removeStaleBadges();
 }
 
@@ -202,6 +212,11 @@ void bleSetEnabled(bool enabled) {
     }
 
     if (enabled) {
+        if (!bleInit()) {
+            return;
+        }
+
+        // BTstack applies these requests as soon as the controller has finished starting up
         bleStartAdvertising(lastAdvertisedName);
         bleStartScanning();
     }

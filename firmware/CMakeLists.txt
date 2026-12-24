@@ -25,6 +25,7 @@ add_executable(UHBadge
 	tools/diskio.c
 	tools/nfc.c
 	tools/qrRender.c
+	tools/radio.c
 	tools/sd.c
 	tools/storage.c
 	tools/sdStructure.c

@@ -317,7 +317,7 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
 
                 wifiSetEnabled(newState);
 
-                if (newState) {
+                if (wifiIsEnabled()) {
                     scannedCount = wifiScanNetworks(scannedSsids, WIFI_SCAN_MAX_RESULTS);
                     wifiListSelected = 0;
                     showUnsavedNetworkMessage = false;
@@ -596,6 +596,13 @@ static void drawSettingsScreen() {
 
     fbDrawText(10, barY + 8, "BLUETOOTH", btFocused ? FB_WHITE : FB_BLACK, 0);
     fbDrawText(EINK_WIDTH - 10 - 3 * (FB_FONT_WIDTH + 1), barY + 8, bleIsEnabled() ? "ON" : "OFF", btFocused ? FB_WHITE : FB_BLACK, 0);
+
+    if (wifiGetState() == WIFI_STATE_CONNECTED) {
+        fbDrawText(4, barY + barHeight + 12, "WIFI CONNECTED", FB_BLACK, 0);
+    }
+    else if (wifiGetState() == WIFI_STATE_FAILED) {
+        fbDrawText(4, barY + barHeight + 12, "WIFI FAILED", FB_BLACK, 0);
+    }
 
     int logoWidth = strlen("UHBADGE") * (FB_FONT_WIDTH + 1);
     fbDrawText(centerX - logoWidth / 2, EINK_HEIGHT - 20, "UHBADGE", FB_BLACK, 0);

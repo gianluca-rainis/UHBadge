@@ -3,6 +3,9 @@
 #include "ui/ui.h"
 #include "tools/sdStructure.h"
 #include "tools/nfc.h"
+#include "tools/radio.h"
+#include "tools/wifi.h"
+#include "tools/ble.h"
 #include "hardware/gpio.h"
 #include "pico/stdlib.h"
 
@@ -104,6 +107,10 @@ void setup() {
     This function is runned in a loop after the setup function.
 */
 void loop() {
+    radioPoll();
+    wifiPoll();
+    blePoll();
+
     uiUpdate();
 
     sleep_ms(20);
