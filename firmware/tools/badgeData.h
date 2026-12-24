@@ -25,7 +25,7 @@
     typedef enum {
         BADGE_SET_OK,
         BADGE_SET_UNKNOWN_FIELD,
-        BADGE_SET_INVALID_VALUE, // too long, or with characters that the JSON parser does not support
+        BADGE_SET_INVALID_VALUE, // too long
         BADGE_SET_FILE_ERROR     // badge.json could not be read or written
     } BadgeSetResult;
 

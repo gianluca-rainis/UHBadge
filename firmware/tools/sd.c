@@ -5,6 +5,7 @@
 
 #define CMD0 0      // GO_IDLE_STATE
 #define CMD8 8      // SEND_IF_COND
+#define CMD13 13    // SEND_STATUS
 #define CMD16 16    // SET_BLOCKLEN
 #define CMD17 17    // READ_SINGLE_BLOCK
 #define CMD24 24    // WRITE_BLOCK
@@ -21,6 +22,7 @@
 #define SD_WRITE_TIMEOUT_MS 600
 
 static bool blockAddressed = false;
+static bool cardReady = false;
 static uint32_t delayCycles = SD_INIT_DELAY_CYCLES;
 
 static inline void sdClockDelay() {
@@ -118,6 +120,7 @@ static uint8_t sdSendAcmd(uint8_t acmd, uint32_t arg) {
 bool sdSpiInit() {
     delayCycles = SD_INIT_DELAY_CYCLES;
     blockAddressed = false;
+    cardReady = false;
 
     gpio_init(SD_PIN_SCK);
     gpio_set_dir(SD_PIN_SCK, GPIO_OUT);
@@ -234,8 +237,40 @@ bool sdSpiInit() {
     sdSpiIdleClocks(1);
 
     delayCycles = SD_FAST_DELAY_CYCLES;
+    cardReady = true;
 
     return true;
+}
+
+bool sdSpiDetect() {
+    delayCycles = SD_INIT_DELAY_CYCLES;
+    cardReady = false;
+
+    sdSpiIdleClocks(10); // at least 74 clocks with CS high
+
+    sdCsLow();
+    uint8_t r1 = sdSendCmd(CMD0, 0, 0x95);
+    sdCsHigh();
+    sdSpiIdleClocks(1);
+
+    return r1 == 0x01;
+}
+
+bool sdSpiIsAlive() {
+    if (!cardReady) {
+        return false;
+    }
+
+    sdCsLow();
+
+    bool ok = sdWaitReady(SD_READ_TIMEOUT_MS) && sdSendCmd(CMD13, 0, 0x01) == 0x00;
+
+    sdSpiXfer(0xFF); // second byte of the response
+
+    sdCsHigh();
+    sdSpiIdleClocks(1);
+
+    return ok;
 }
 
 bool sdSpiIsBlockAddressed() {

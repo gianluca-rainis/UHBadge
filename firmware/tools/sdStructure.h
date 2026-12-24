@@ -33,6 +33,10 @@
     // The card must already be formatted (FAT/FAT32): the firmware does not format it.
     SdStructureStatus sdStructureInit();
 
+    // Notices when the card is inserted or removed and mounts or unmounts it. To be called from the main loop.
+    // Returns true if the content of the card has changed, so that the screen can be drawn again.
+    bool sdStructurePoll();
+
     SdStructureStatus sdStructureGetStatus();
 
     // True if the card is mounted and the tree is complete.

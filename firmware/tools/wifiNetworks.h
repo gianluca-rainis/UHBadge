@@ -6,7 +6,7 @@
     #define UHBADGE_WIFI_NETWORKS
 
     #define WIFI_NETWORKS_JSON_PATH SD_PATH_NETWORKS_JSON
-    #define WIFI_NETWORKS_MAX 20
+    #define WIFI_NETWORKS_MAX 50
     #define WIFI_NETWORKS_SSID_MAX_LEN 33
     #define WIFI_NETWORKS_PASSWORD_MAX_LEN 65 // a WPA2 key can also be given as 64 hex digits
 
@@ -24,7 +24,7 @@
         WIFI_NETWORKS_OK,
         WIFI_NETWORKS_NOT_FOUND,
         WIFI_NETWORKS_FULL,
-        WIFI_NETWORKS_INVALID,      // wrong length, or characters that the JSON parser does not support
+        WIFI_NETWORKS_INVALID,      // wrong length
         WIFI_NETWORKS_NOT_EDITABLE, // networks.json has entries that would be lost by rewriting it
         WIFI_NETWORKS_FILE_ERROR    // networks.json could not be written
     } WifiNetworksResult;

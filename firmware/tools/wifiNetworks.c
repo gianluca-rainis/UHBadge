@@ -1,55 +1,60 @@
 #include "wifiNetworks.h"
+#include "json.h"
 #include "storage.h"
 
 #include <string.h>
 #include <stdio.h>
 
-#define WIFI_NETWORKS_JSON_MAX_LEN 4096
+#define WIFI_NETWORKS_JSON_MAX_LEN 8192
 #define WIFI_NETWORKS_PASSWORD_MIN_LEN 8
 
 static SavedNetworksList editList;
 static char editBuf[WIFI_NETWORKS_JSON_MAX_LEN];
 
-static bool findJsonStringFieldBounded(const char* searchFrom, const char* searchEnd, const char* key, char* out, size_t outSize) {
-    char needle[32];
-    snprintf(needle, sizeof(needle), "\"%s\"", key);
+// Fills the list and returns how many entries were left out: incomplete, too long or beyond the maximum.
+static int parseNetworks(const char* json, SavedNetworksList* out) {
+    const char* jsonEnd = json + strlen(json);
+    const char* arrayStart = jsonFindValue(json, jsonEnd, "networks");
 
-    const char* keyPos = strstr(searchFrom, needle);
-
-    if (keyPos == NULL || keyPos >= searchEnd) {
-        return false;
+    if (arrayStart == NULL || *arrayStart != '[') {
+        arrayStart = strchr(json, '[');
     }
 
-    const char* colon = strchr(keyPos, ':');
+    const char* arrayEnd = arrayStart != NULL ? jsonFindClosing(arrayStart, jsonEnd) : NULL;
 
-    if (colon == NULL || colon >= searchEnd) {
-        return false;
+    if (arrayEnd == NULL) {
+        return 1;
     }
 
-    const char* valueStart = strchr(colon, '"');
+    int skipped = 0;
+    const char* p = arrayStart;
 
-    if (valueStart == NULL || valueStart >= searchEnd) {
-        return false;
+    while ((p = memchr(p, '{', arrayEnd - p)) != NULL) {
+        const char* objEnd = jsonFindClosing(p, arrayEnd);
+
+        if (objEnd == NULL) {
+            return skipped + 1;
+        }
+
+        // Larger than the fields of SavedNetwork, to notice the values that do not fit
+        char ssid[WIFI_NETWORKS_SSID_MAX_LEN + 8];
+        char password[WIFI_NETWORKS_PASSWORD_MAX_LEN + 8];
+
+        bool isValid = jsonReadString(p, objEnd, "ssid", ssid, sizeof(ssid)) && jsonReadString(p, objEnd, "password", password, sizeof(password));
+
+        if (isValid && strlen(ssid) < WIFI_NETWORKS_SSID_MAX_LEN && strlen(password) < WIFI_NETWORKS_PASSWORD_MAX_LEN && out->count < WIFI_NETWORKS_MAX) {
+            strcpy(out->networks[out->count].ssid, ssid);
+            strcpy(out->networks[out->count].password, password);
+            out->count++;
+        }
+        else {
+            skipped++;
+        }
+
+        p = objEnd + 1;
     }
 
-    valueStart++;
-
-    const char* valueEnd = strchr(valueStart, '"');
-
-    if (valueEnd == NULL || valueEnd > searchEnd) {
-        return false;
-    }
-
-    size_t len = valueEnd - valueStart;
-
-    if (len >= outSize) {
-        len = outSize - 1;
-    }
-
-    memcpy(out, valueStart, len);
-    out[len] = '\0';
-
-    return true;
+    return skipped;
 }
 
 void wifiNetworksLoad(SavedNetworksList* out) {
@@ -57,41 +62,8 @@ void wifiNetworksLoad(SavedNetworksList* out) {
 
     static char jsonBuf[WIFI_NETWORKS_JSON_MAX_LEN];
 
-    if (!storageReadTextFile(WIFI_NETWORKS_JSON_PATH, jsonBuf, sizeof(jsonBuf))) {
-        return;
-    }
-
-    const char* arrayStart = strchr(jsonBuf, '[');
-    const char* arrayEnd = arrayStart != NULL ? strrchr(jsonBuf, ']') : NULL;
-
-    if (arrayStart == NULL || arrayEnd == NULL) {
-        return;
-    }
-
-    const char* p = arrayStart;
-
-    while (out->count < WIFI_NETWORKS_MAX) {
-        const char* objStart = strchr(p, '{');
-
-        if (objStart == NULL || objStart >= arrayEnd) {
-            break;
-        }
-
-        const char* objEnd = strchr(objStart, '}');
-
-        if (objEnd == NULL || objEnd > arrayEnd) {
-            break;
-        }
-
-        SavedNetwork* net = &out->networks[out->count];
-        bool hasSsid = findJsonStringFieldBounded(objStart, objEnd, "ssid", net->ssid, sizeof(net->ssid));
-        bool hasPassword = findJsonStringFieldBounded(objStart, objEnd, "password", net->password, sizeof(net->password));
-
-        if (hasSsid && hasPassword) {
-            out->count++;
-        }
-
-        p = objEnd + 1;
+    if (storageReadTextFile(WIFI_NETWORKS_JSON_PATH, jsonBuf, sizeof(jsonBuf))) {
+        parseNetworks(jsonBuf, out);
     }
 }
 
@@ -126,29 +98,24 @@ static WifiNetworksResult loadForEdit() {
         return WIFI_NETWORKS_OK;
     }
 
-    if (!storageReadEntireTextFile(WIFI_NETWORKS_JSON_PATH, editBuf, sizeof(editBuf)) || strchr(editBuf, '\\') != NULL) {
+    if (!storageReadEntireTextFile(WIFI_NETWORKS_JSON_PATH, editBuf, sizeof(editBuf))) {
         return WIFI_NETWORKS_NOT_EDITABLE;
     }
 
-    int entries = 0;
-
-    for (const char* p = strchr(editBuf, '{'); p != NULL; p = strchr(p + 1, '{')) {
-        entries++;
-    }
-
-    wifiNetworksLoad(&editList);
-
-    // The first '{' is the one of the whole document
-    return entries == editList.count + 1 ? WIFI_NETWORKS_OK : WIFI_NETWORKS_NOT_EDITABLE;
+    return parseNetworks(editBuf, &editList) == 0 ? WIFI_NETWORKS_OK : WIFI_NETWORKS_NOT_EDITABLE;
 }
 
 static WifiNetworksResult saveEdited() {
     size_t len = snprintf(editBuf, sizeof(editBuf), "{\n    \"networks\": [");
 
     for (int i = 0; i < editList.count; i++) {
-        const SavedNetwork* net = &editList.networks[i];
+        char ssid[JSON_ESCAPED_LEN(WIFI_NETWORKS_SSID_MAX_LEN)];
+        char password[JSON_ESCAPED_LEN(WIFI_NETWORKS_PASSWORD_MAX_LEN)];
 
-        len += snprintf(&editBuf[len], sizeof(editBuf) - len, "%s\n        { \"ssid\": \"%s\", \"password\": \"%s\" }", i > 0 ? "," : "", net->ssid, net->password);
+        jsonEscape(editList.networks[i].ssid, ssid, sizeof(ssid));
+        jsonEscape(editList.networks[i].password, password, sizeof(password));
+
+        len += snprintf(&editBuf[len], sizeof(editBuf) - len, "%s\n        { \"ssid\": \"%s\", \"password\": \"%s\" }", i > 0 ? "," : "", ssid, password);
 
         if (len >= sizeof(editBuf)) {
             return WIFI_NETWORKS_FULL;
@@ -165,15 +132,14 @@ static WifiNetworksResult saveEdited() {
 }
 
 WifiNetworksResult wifiNetworksAdd(const char* ssid, const char* password) {
-    const char* unsupported = "\"\\{}";
     size_t ssidLen = strlen(ssid);
     size_t passwordLen = strlen(password);
 
-    if (ssidLen == 0 || ssidLen >= WIFI_NETWORKS_SSID_MAX_LEN || strpbrk(ssid, unsupported) != NULL) {
+    if (ssidLen == 0 || ssidLen >= WIFI_NETWORKS_SSID_MAX_LEN) {
         return WIFI_NETWORKS_INVALID;
     }
 
-    if (passwordLen >= WIFI_NETWORKS_PASSWORD_MAX_LEN || (passwordLen > 0 && passwordLen < WIFI_NETWORKS_PASSWORD_MIN_LEN) || strpbrk(password, unsupported) != NULL) {
+    if (passwordLen >= WIFI_NETWORKS_PASSWORD_MAX_LEN || (passwordLen > 0 && passwordLen < WIFI_NETWORKS_PASSWORD_MIN_LEN)) {
         return WIFI_NETWORKS_INVALID;
     }
 

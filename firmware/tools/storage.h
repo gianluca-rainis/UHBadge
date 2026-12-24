@@ -22,6 +22,7 @@
     } StorageStatus;
 
     bool storageInit();
+    void storageUnmount(); // to be called when the card is removed
     StorageStatus storageGetStatus();
     bool storageReadTextFile(const char* path, char* buf, size_t bufSize);
 

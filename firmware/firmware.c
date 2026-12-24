@@ -118,6 +118,10 @@ void loop() {
     wifiPoll();
     blePoll();
 
+    if (sdStructurePoll()) {
+        uiRequestRedraw(false);
+    }
+
     uiUpdate();
 
     consolePoll(20);

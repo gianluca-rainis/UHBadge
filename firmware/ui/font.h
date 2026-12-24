@@ -72,4 +72,192 @@
 
     #define FONT_FIRST_CHAR 0x20
     #define FONT_LAST_CHAR  0x5F
+
+    // Drawn in place of the characters that the font does not have
+    static const uint8_t FONT_UNKNOWN[5] = {0x7F, 0x41, 0x41, 0x41, 0x7F};
+
+    typedef struct {
+        uint16_t codepoint;
+        uint8_t columns[5];
+    } FontSymbol;
+
+    static const FontSymbol FONT_SYMBOLS[] = {
+        {0x0060, {0x00, 0x01, 0x02, 0x04, 0x00}}, // `
+        {0x007B, {0x00, 0x08, 0x36, 0x41, 0x00}}, // {
+        {0x007C, {0x00, 0x00, 0x7F, 0x00, 0x00}}, // |
+        {0x007D, {0x00, 0x41, 0x36, 0x08, 0x00}}, // }
+        {0x007E, {0x08, 0x04, 0x08, 0x10, 0x08}}, // ~
+        {0x00A0, {0x00, 0x00, 0x00, 0x00, 0x00}}, // no-break space
+        {0x00A1, {0x00, 0x00, 0x7D, 0x00, 0x00}}, // inverted !
+        {0x00A2, {0x1C, 0x22, 0x7F, 0x22, 0x14}}, // cent
+        {0x00A3, {0x48, 0x7E, 0x49, 0x41, 0x42}}, // pound
+        {0x00A5, {0x15, 0x16, 0x7C, 0x16, 0x15}}, // yen
+        {0x00A7, {0x00, 0x4A, 0x55, 0x29, 0x00}}, // section
+        {0x00A9, {0x3E, 0x41, 0x5D, 0x55, 0x3E}}, // copyright
+        {0x00AB, {0x08, 0x14, 0x2A, 0x14, 0x22}}, // left guillemet
+        {0x00B0, {0x00, 0x06, 0x09, 0x09, 0x06}}, // degree
+        {0x00B1, {0x44, 0x44, 0x5F, 0x44, 0x44}}, // plus-minus
+        {0x00B5, {0x7C, 0x20, 0x20, 0x10, 0x3C}}, // micro
+        {0x00B7, {0x00, 0x00, 0x08, 0x00, 0x00}}, // middle dot
+        {0x00BB, {0x22, 0x14, 0x2A, 0x14, 0x08}}, // right guillemet
+        {0x00BF, {0x30, 0x48, 0x45, 0x40, 0x20}}, // inverted ?
+        {0x00C6, {0x7E, 0x11, 0x7F, 0x49, 0x49}}, // AE
+        {0x00D0, {0x7F, 0x49, 0x49, 0x22, 0x1C}}, // Eth
+        {0x00D7, {0x22, 0x14, 0x08, 0x14, 0x22}}, // multiplication
+        {0x00D8, {0x3E, 0x51, 0x49, 0x45, 0x3E}}, // O with stroke
+        {0x00DE, {0x7F, 0x22, 0x22, 0x22, 0x1C}}, // Thorn
+        {0x00DF, {0x7E, 0x01, 0x49, 0x4E, 0x30}}, // sharp s
+        {0x00F7, {0x08, 0x08, 0x2A, 0x08, 0x08}}, // division
+        {0x0110, {0x7F, 0x49, 0x49, 0x22, 0x1C}}, // D with stroke
+        {0x0141, {0x7F, 0x48, 0x44, 0x40, 0x40}}, // L with stroke
+        {0x0152, {0x3E, 0x41, 0x7F, 0x49, 0x49}}, // OE
+        {0x2013, {0x08, 0x08, 0x08, 0x08, 0x08}}, // en dash
+        {0x2014, {0x08, 0x08, 0x08, 0x08, 0x08}}, // em dash
+        {0x2018, {0x00, 0x05, 0x03, 0x00, 0x00}}, // left single quote
+        {0x2019, {0x00, 0x05, 0x03, 0x00, 0x00}}, // right single quote
+        {0x201C, {0x00, 0x07, 0x00, 0x07, 0x00}}, // left double quote
+        {0x201D, {0x00, 0x07, 0x00, 0x07, 0x00}}, // right double quote
+        {0x2022, {0x00, 0x1C, 0x1C, 0x1C, 0x00}}, // bullet
+        {0x2026, {0x40, 0x00, 0x40, 0x00, 0x40}}, // ellipsis
+        {0x20AC, {0x14, 0x3E, 0x55, 0x41, 0x22}}, // euro
+        {0x2190, {0x08, 0x1C, 0x2A, 0x08, 0x08}}, // left arrow
+        {0x2191, {0x04, 0x02, 0x7F, 0x02, 0x04}}, // up arrow
+        {0x2192, {0x08, 0x08, 0x2A, 0x1C, 0x08}}, // right arrow
+        {0x2193, {0x10, 0x20, 0x7F, 0x20, 0x10}}  // down arrow
+    };
+
+    typedef enum {
+        MARK_NONE,
+        MARK_GRAVE,
+        MARK_ACUTE,
+        MARK_CIRCUMFLEX,
+        MARK_TILDE,
+        MARK_MACRON,
+        MARK_BREVE,
+        MARK_DOT,
+        MARK_DIAERESIS,
+        MARK_RING,
+        MARK_DOUBLE_ACUTE,
+        MARK_CARON,
+        MARK_CEDILLA,
+        MARK_OGONEK
+    } FontMark;
+
+    // Every accented letter is drawn as a plain letter plus one of these marks.
+    typedef struct {
+        uint16_t combining; // the same mark as a separate character
+        int8_t row;         // position of the first row, relative to the top of the letter
+        uint8_t columns[5];
+    } FontMarkShape;
+
+    static const FontMarkShape FONT_MARKS[] = {
+        [MARK_NONE] = {0, 0, {0, 0, 0, 0, 0}},
+        [MARK_GRAVE] = {0x0300, -2, {0, 1, 2, 0, 0}},
+        [MARK_ACUTE] = {0x0301, -2, {0, 0, 2, 1, 0}},
+        [MARK_CIRCUMFLEX] = {0x0302, -2, {0, 2, 1, 2, 0}},
+        [MARK_TILDE] = {0x0303, -2, {2, 1, 1, 2, 1}},
+        [MARK_MACRON] = {0x0304, -2, {0, 2, 2, 2, 0}},
+        [MARK_BREVE] = {0x0306, -2, {1, 2, 2, 2, 1}},
+        [MARK_DOT] = {0x0307, -2, {0, 0, 2, 0, 0}},
+        [MARK_DIAERESIS] = {0x0308, -2, {0, 2, 0, 2, 0}},
+        [MARK_RING] = {0x030A, -2, {0, 2, 5, 2, 0}},
+        [MARK_DOUBLE_ACUTE] = {0x030B, -2, {0, 2, 1, 2, 1}},
+        [MARK_CARON] = {0x030C, -2, {0, 1, 2, 1, 0}},
+        [MARK_CEDILLA] = {0x0327, 7, {0, 2, 1, 0, 0}},
+        [MARK_OGONEK] = {0x0328, 7, {0, 0, 0, 1, 2}}
+    };
+
+    #define FONT_MARK_COUNT (sizeof(FONT_MARKS) / sizeof(FONT_MARKS[0]))
+
+    typedef struct {
+        uint16_t codepoint;
+        char letter;
+        uint8_t mark;
+    } FontAccented;
+
+    static const FontAccented FONT_ACCENTED[] = {
+        {0x00C0, 'A', MARK_GRAVE},
+        {0x00C1, 'A', MARK_ACUTE},
+        {0x00C2, 'A', MARK_CIRCUMFLEX},
+        {0x00C3, 'A', MARK_TILDE},
+        {0x00C4, 'A', MARK_DIAERESIS},
+        {0x00C5, 'A', MARK_RING},
+        {0x00C7, 'C', MARK_CEDILLA},
+        {0x00C8, 'E', MARK_GRAVE},
+        {0x00C9, 'E', MARK_ACUTE},
+        {0x00CA, 'E', MARK_CIRCUMFLEX},
+        {0x00CB, 'E', MARK_DIAERESIS},
+        {0x00CC, 'I', MARK_GRAVE},
+        {0x00CD, 'I', MARK_ACUTE},
+        {0x00CE, 'I', MARK_CIRCUMFLEX},
+        {0x00CF, 'I', MARK_DIAERESIS},
+        {0x00D1, 'N', MARK_TILDE},
+        {0x00D2, 'O', MARK_GRAVE},
+        {0x00D3, 'O', MARK_ACUTE},
+        {0x00D4, 'O', MARK_CIRCUMFLEX},
+        {0x00D5, 'O', MARK_TILDE},
+        {0x00D6, 'O', MARK_DIAERESIS},
+        {0x00D9, 'U', MARK_GRAVE},
+        {0x00DA, 'U', MARK_ACUTE},
+        {0x00DB, 'U', MARK_CIRCUMFLEX},
+        {0x00DC, 'U', MARK_DIAERESIS},
+        {0x00DD, 'Y', MARK_ACUTE},
+        {0x0100, 'A', MARK_MACRON},
+        {0x0102, 'A', MARK_BREVE},
+        {0x0104, 'A', MARK_OGONEK},
+        {0x0106, 'C', MARK_ACUTE},
+        {0x0108, 'C', MARK_CIRCUMFLEX},
+        {0x010A, 'C', MARK_DOT},
+        {0x010C, 'C', MARK_CARON},
+        {0x010E, 'D', MARK_CARON},
+        {0x0112, 'E', MARK_MACRON},
+        {0x0114, 'E', MARK_BREVE},
+        {0x0116, 'E', MARK_DOT},
+        {0x0118, 'E', MARK_OGONEK},
+        {0x011A, 'E', MARK_CARON},
+        {0x011C, 'G', MARK_CIRCUMFLEX},
+        {0x011E, 'G', MARK_BREVE},
+        {0x0120, 'G', MARK_DOT},
+        {0x0122, 'G', MARK_CEDILLA},
+        {0x0124, 'H', MARK_CIRCUMFLEX},
+        {0x0128, 'I', MARK_TILDE},
+        {0x012A, 'I', MARK_MACRON},
+        {0x012C, 'I', MARK_BREVE},
+        {0x012E, 'I', MARK_OGONEK},
+        {0x0130, 'I', MARK_DOT},
+        {0x0134, 'J', MARK_CIRCUMFLEX},
+        {0x0136, 'K', MARK_CEDILLA},
+        {0x0139, 'L', MARK_ACUTE},
+        {0x013B, 'L', MARK_CEDILLA},
+        {0x013D, 'L', MARK_CARON},
+        {0x0143, 'N', MARK_ACUTE},
+        {0x0145, 'N', MARK_CEDILLA},
+        {0x0147, 'N', MARK_CARON},
+        {0x014C, 'O', MARK_MACRON},
+        {0x014E, 'O', MARK_BREVE},
+        {0x0150, 'O', MARK_DOUBLE_ACUTE},
+        {0x0154, 'R', MARK_ACUTE},
+        {0x0156, 'R', MARK_CEDILLA},
+        {0x0158, 'R', MARK_CARON},
+        {0x015A, 'S', MARK_ACUTE},
+        {0x015C, 'S', MARK_CIRCUMFLEX},
+        {0x015E, 'S', MARK_CEDILLA},
+        {0x0160, 'S', MARK_CARON},
+        {0x0162, 'T', MARK_CEDILLA},
+        {0x0164, 'T', MARK_CARON},
+        {0x0168, 'U', MARK_TILDE},
+        {0x016A, 'U', MARK_MACRON},
+        {0x016C, 'U', MARK_BREVE},
+        {0x016E, 'U', MARK_RING},
+        {0x0170, 'U', MARK_DOUBLE_ACUTE},
+        {0x0172, 'U', MARK_OGONEK},
+        {0x0174, 'W', MARK_CIRCUMFLEX},
+        {0x0176, 'Y', MARK_CIRCUMFLEX},
+        {0x0178, 'Y', MARK_DIAERESIS},
+        {0x0179, 'Z', MARK_ACUTE},
+        {0x017B, 'Z', MARK_DOT},
+        {0x017D, 'Z', MARK_CARON},
+        {0x0218, 'S', MARK_CEDILLA},
+        {0x021A, 'T', MARK_CEDILLA}
+    };
 #endif

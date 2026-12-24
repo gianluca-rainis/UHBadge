@@ -38,6 +38,13 @@ bool storageInit() {
     return mounted;
 }
 
+void storageUnmount() {
+    f_unmount("");
+
+    mounted = false;
+    status = STORAGE_STATUS_NO_CARD;
+}
+
 StorageStatus storageGetStatus() {
     return status;
 }

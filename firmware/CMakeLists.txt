@@ -24,6 +24,7 @@ add_executable(UHBadge
 	tools/console.c
 	tools/contactsData.c
 	tools/diskio.c
+	tools/json.c
 	tools/nfc.c
 	tools/qrRender.c
 	tools/radio.c

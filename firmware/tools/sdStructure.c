@@ -1,5 +1,9 @@
 #include "sdStructure.h"
+#include "sd.h"
 #include "storage.h"
+#include "pico/stdlib.h"
+
+#define SD_POLL_INTERVAL_MS 1000
 
 typedef struct {
     const char* path;
@@ -100,6 +104,45 @@ SdStructureStatus sdStructureInit() {
     status = createdSomething ? SD_STRUCTURE_CREATED : SD_STRUCTURE_OK;
 
     return status;
+}
+
+static bool pollRemoval() {
+    if (sdSpiIsAlive() || sdSpiIsAlive()) { // a single disturbed answer is not a removal
+        return false;
+    }
+
+    storageUnmount();
+    status = SD_STRUCTURE_NO_CARD;
+
+    return true;
+}
+
+static bool pollInsertion() {
+    static bool wasDetected = false;
+
+    bool isDetected = sdSpiDetect();
+    bool isStable = isDetected && wasDetected; // while the card slides in, the contacts are not reliable
+
+    wasDetected = isDetected && !isStable;
+
+    if (!isStable) {
+        return false;
+    }
+
+    return sdStructureInit() != SD_STRUCTURE_NO_CARD;
+}
+
+bool sdStructurePoll() {
+    static uint32_t lastPollMs = 0;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+
+    if (now - lastPollMs < SD_POLL_INTERVAL_MS) {
+        return false;
+    }
+
+    lastPollMs = now;
+
+    return status == SD_STRUCTURE_NO_CARD ? pollInsertion() : pollRemoval();
 }
 
 SdStructureStatus sdStructureGetStatus() {

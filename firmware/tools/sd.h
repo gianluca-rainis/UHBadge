@@ -16,6 +16,12 @@
 
     bool sdSpiInit();
     bool sdSpiIsBlockAddressed();
+
+    // The socket has no card detect pin, so the card itself is asked for an answer.
+    // sdSpiDetect() resets the card: use it only when no card is in use. After it, sdSpiInit() is needed.
+    bool sdSpiDetect();
+    bool sdSpiIsAlive();
+
     bool sdSpiReadBlock(uint32_t lba, uint8_t* buf);
     bool sdSpiWriteBlock(uint32_t lba, const uint8_t* buf);
 #endif

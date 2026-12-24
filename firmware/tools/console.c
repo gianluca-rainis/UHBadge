@@ -18,7 +18,7 @@
 #include <strings.h>
 
 #define CONSOLE_LINE_MAX_LEN 256
-#define CONSOLE_FILE_MAX_LEN 4096
+#define CONSOLE_FILE_MAX_LEN 16384
 #define CONSOLE_CHUNK_LEN 128
 #define CONSOLE_BT_SCAN_MS 5000
 #define CONSOLE_EINK_CHECKER_SIZE 8
@@ -136,7 +136,7 @@ static void setBadgeField(const char* field, const char* value) {
             break;
 
         case BADGE_SET_INVALID_VALUE:
-            printf("Value too long, or with unsupported characters (\" and \\)\n");
+            printf("Value too long\n");
             break;
 
         case BADGE_SET_FILE_ERROR:
@@ -315,7 +315,7 @@ static void printNetworksResult(WifiNetworksResult result) {
             break;
 
         case WIFI_NETWORKS_INVALID:
-            printf("The name must have 1-32 characters and the password 8-64 (or none), without \" \\ { }\n");
+            printf("The name must have 1-32 characters and the password 8-64 (or none)\n");
             break;
 
         case WIFI_NETWORKS_NOT_EDITABLE:
@@ -590,7 +590,7 @@ static void runEink(char* args) {
 
     fbClear();
     fbDrawRect(0, 0, EINK_WIDTH, EINK_HEIGHT, false, FB_BLACK);
-    fbDrawText(8, 8, "UHBADGE DISPLAY TEST 0123456789", FB_BLACK, EINK_WIDTH - 16);
+    fbDrawText(8, 8, "UHBADGE DISPLAY TEST 0123456789 ÀÈÉÌÒÙ ÇÑÖ €", FB_BLACK, EINK_WIDTH - 16);
     showTestPattern("Border and text");
 
     uiRequestRedraw(true);
