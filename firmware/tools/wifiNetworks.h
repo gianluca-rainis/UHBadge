@@ -13,6 +13,7 @@
     typedef struct {
         char ssid[WIFI_NETWORKS_SSID_MAX_LEN];
         char password[WIFI_NETWORKS_PASSWORD_MAX_LEN];
+        bool autoConnect; // false if the field is missing. The first networks of the file have the precedence
     } SavedNetwork;
 
     typedef struct {
@@ -31,6 +32,8 @@
 
     void wifiNetworksLoad(SavedNetworksList* out);
     bool wifiNetworksFind(const SavedNetworksList* list, const char* ssid, char* passwordOut);
+
+    bool wifiNetworksHasAutoConnect(const SavedNetworksList* list);
 
     // If the network is already saved, its password is replaced. An empty password means an open network.
     WifiNetworksResult wifiNetworksAdd(const char* ssid, const char* password);

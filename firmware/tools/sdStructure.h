@@ -10,6 +10,7 @@
 
     #define SD_PATH_BADGE_JSON SD_DIR_MAIN "/badge.json"
     #define SD_PATH_CONTACTS_JSON SD_DIR_MAIN "/contacts.json"
+    #define SD_PATH_SETTINGS_JSON SD_DIR_MAIN "/settings.json" // written by the firmware at the first change
     #define SD_PATH_NETWORKS_JSON SD_DIR_WIFI "/networks.json"
 
     typedef enum {

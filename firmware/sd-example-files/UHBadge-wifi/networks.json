@@ -1,6 +1,6 @@
 {
     "networks": [
-        { "ssid": "Network1", "password": "password1234" },
-        { "ssid": "OfficeNetwork", "password": "secretPassword" }
+        { "ssid": "Network1", "password": "password1234", "autoConnect": true },
+        { "ssid": "OfficeNetwork", "password": "secretPassword", "autoConnect": false }
     ]
 }

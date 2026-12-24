@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 
-#define WIFI_NETWORKS_JSON_MAX_LEN 8192
+#define WIFI_NETWORKS_JSON_MAX_LEN 10240
 #define WIFI_NETWORKS_PASSWORD_MIN_LEN 8
 
 static SavedNetworksList editList;
@@ -45,6 +45,7 @@ static int parseNetworks(const char* json, SavedNetworksList* out) {
         if (isValid && strlen(ssid) < WIFI_NETWORKS_SSID_MAX_LEN && strlen(password) < WIFI_NETWORKS_PASSWORD_MAX_LEN && out->count < WIFI_NETWORKS_MAX) {
             strcpy(out->networks[out->count].ssid, ssid);
             strcpy(out->networks[out->count].password, password);
+            jsonReadBool(p, objEnd, "autoConnect", &out->networks[out->count].autoConnect);
             out->count++;
         }
         else {
@@ -73,6 +74,16 @@ bool wifiNetworksFind(const SavedNetworksList* list, const char* ssid, char* pas
             strncpy(passwordOut, list->networks[i].password, WIFI_NETWORKS_PASSWORD_MAX_LEN - 1);
             passwordOut[WIFI_NETWORKS_PASSWORD_MAX_LEN - 1] = '\0';
             
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool wifiNetworksHasAutoConnect(const SavedNetworksList* list) {
+    for (int i = 0; i < list->count; i++) {
+        if (list->networks[i].autoConnect) {
             return true;
         }
     }
@@ -115,7 +126,7 @@ static WifiNetworksResult saveEdited() {
         jsonEscape(editList.networks[i].ssid, ssid, sizeof(ssid));
         jsonEscape(editList.networks[i].password, password, sizeof(password));
 
-        len += snprintf(&editBuf[len], sizeof(editBuf) - len, "%s\n        { \"ssid\": \"%s\", \"password\": \"%s\" }", i > 0 ? "," : "", ssid, password);
+        len += snprintf(&editBuf[len], sizeof(editBuf) - len, "%s\n        { \"ssid\": \"%s\", \"password\": \"%s\", \"autoConnect\": %s }", i > 0 ? "," : "", ssid, password, editList.networks[i].autoConnect ? "true" : "false");
 
         if (len >= sizeof(editBuf)) {
             return WIFI_NETWORKS_FULL;
@@ -157,6 +168,7 @@ WifiNetworksResult wifiNetworksAdd(const char* ssid, const char* password) {
         }
 
         index = editList.count++;
+        editList.networks[index].autoConnect = false;
     }
 
     strcpy(editList.networks[index].ssid, ssid);

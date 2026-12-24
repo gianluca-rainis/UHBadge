@@ -29,6 +29,7 @@ add_executable(UHBadge
 	tools/qrRender.c
 	tools/radio.c
 	tools/sd.c
+	tools/settings.c
 	tools/storage.c
 	tools/sdStructure.c
 	tools/textEdit.c

@@ -18,6 +18,9 @@
     // Copies the string value of the key, already unescaped. What does not fit in out is cut.
     bool jsonReadString(const char* start, const char* end, const char* key, char* out, size_t outSize);
 
+    // Returns false if the key is missing or its value is not true or false.
+    bool jsonReadBool(const char* start, const char* end, const char* key, bool* out);
+
     // Given the position of a '{' or '[', returns the position of the matching bracket, or NULL.
     const char* jsonFindClosing(const char* open, const char* end);
 

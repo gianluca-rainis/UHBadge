@@ -3,6 +3,7 @@
 #include "ble.h"
 #include "nfc.h"
 #include "sdStructure.h"
+#include "settings.h"
 #include "storage.h"
 #include "textEdit.h"
 #include "wifi.h"
@@ -339,7 +340,14 @@ static void wifiPrintStatus() {
         printf("WiFi off\n");
     }
     else if (wifiGetIpAddress(ip, sizeof(ip))) {
-        printf("WiFi connected, IP %s\n", ip);
+        printf("WiFi connected to ");
+        printName(wifiGetSsid());
+        printf(", IP %s\n", ip);
+    }
+    else if (wifiGetState() == WIFI_STATE_CONNECTING) {
+        printf("WiFi connecting to ");
+        printName(wifiGetSsid());
+        printf("\n");
     }
     else {
         printf("WiFi on, not connected\n");
@@ -352,7 +360,7 @@ static void wifiPrintSaved() {
 
     for (int i = 0; i < saved.count; i++) {
         printName(saved.networks[i].ssid);
-        printf("%s\n", saved.networks[i].password[0] == '\0' ? " (open)" : "");
+        printf("%s%s\n", saved.networks[i].password[0] == '\0' ? " (open)" : "", saved.networks[i].autoConnect ? " (auto)" : "");
     }
 
     if (saved.count == 0) {
@@ -361,15 +369,15 @@ static void wifiPrintSaved() {
 }
 
 static void wifiPrintScan() {
-    static char ssids[WIFI_SCAN_MAX_RESULTS][WIFI_SSID_MAX_LEN];
+    static WifiScanResult results[WIFI_SCAN_MAX_RESULTS];
 
     printf("Scanning...\n");
 
-    int count = wifiScanNetworks(ssids, WIFI_SCAN_MAX_RESULTS);
+    int count = wifiScanNetworks(results, WIFI_SCAN_MAX_RESULTS);
 
     for (int i = 0; i < count; i++) {
-        printName(ssids[i]);
-        printf("\n");
+        printName(results[i].ssid);
+        printf("%s\n", results[i].isOpen ? " (open)" : "");
     }
 
     printf("%d networks found\n", count);
@@ -409,10 +417,10 @@ static void runWifi(char* args) {
     if (strcasecmp(action, "on") == 0 || strcasecmp(action, "off") == 0) {
         bool enable = strcasecmp(action, "on") == 0;
 
-        wifiSetEnabled(enable);
+        bool isDone = settingsSetWifi(enable);
         uiRequestRedraw(false);
 
-        printf("%s\n", wifiIsEnabled() == enable ? "OK" : "The radio module does not answer");
+        printf("%s\n", isDone ? "OK" : "The radio module does not answer");
     }
     else if (strcasecmp(action, "status") == 0) {
         wifiPrintStatus();
@@ -452,6 +460,7 @@ static void runWifi(char* args) {
         }
         else if (strcasecmp(action, "disconnect") == 0) {
             wifiDisconnect();
+            wifiAutoConnectPause();
             uiRequestRedraw(false);
             printf("OK\n");
         }
@@ -500,10 +509,10 @@ static void runBt(char* args) {
     if (strcasecmp(action, "on") == 0 || strcasecmp(action, "off") == 0) {
         bool enable = strcasecmp(action, "on") == 0;
 
-        bleSetEnabled(enable);
+        bool isDone = settingsSetBluetooth(enable);
         uiRequestRedraw(false);
 
-        printf("%s\n", bleIsEnabled() == enable ? "OK" : "The radio module does not answer");
+        printf("%s\n", isDone ? "OK" : "The radio module does not answer");
     }
     else if (strcasecmp(action, "status") == 0) {
         printf("Bluetooth %s\n", bleIsEnabled() ? "on" : "off");

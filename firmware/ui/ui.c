@@ -6,6 +6,7 @@
 #include "../tools/contactsData.h"
 #include "../tools/qrRender.h"
 #include "../tools/nfc.h"
+#include "../tools/settings.h"
 #include "../tools/wifi.h"
 #include "../tools/wifiNetworks.h"
 #include "../tools/ble.h"
@@ -15,12 +16,6 @@ static ScreenId currentScreen = SCREEN_BADGE;
 static bool needsRedraw = true;
 static uint32_t lastRefreshMs = 0;
 static int partialRefreshCount = UI_MAX_PARTIAL_REFRESHES; // the first refresh must be full
-
-static bool prevUp = false;
-static bool prevDown = false;
-static bool prevLeft = false;
-static bool prevRight = false;
-static bool prevConfirm = false;
 
 int selected = 0;
 int scroll = 0;
@@ -40,8 +35,10 @@ static ContactNfcState contactNfcState = CONTACT_NFC_IDLE;
 
 static int settingsFocus = 0; // 0 = WiFi, 1 = Bluetooth
 static int settingsMode = 0; // 0 = toggle, 1 = Wifi network list
-static char scannedSsids[WIFI_SCAN_MAX_RESULTS][WIFI_SSID_MAX_LEN];
+static WifiScanResult scannedNetworks[WIFI_SCAN_MAX_RESULTS];
 static int scannedCount = 0;
+static bool isWaitingScan = false;
+static WifiState drawnWifiState = WIFI_STATE_DISCONNECTED;
 static int wifiListSelected = 0;
 static int wifiListScroll = 0;
 static SavedNetworksList savedNetworks;
@@ -201,23 +198,11 @@ static void drawList(int topY, int bottomY, int count, int selectedRow, int* scr
 }
 
 static void readButtonEdges(bool* upEdge, bool* downEdge, bool* leftEdge, bool* rightEdge, bool* confirmEdge) {
-    bool up = buttonUpPressed();
-    bool down = buttonDownPressed();
-    bool left = buttonLeftPressed();
-    bool right = buttonRightPressed();
-    bool confirm = buttonConfirmPressed();
-
-    *upEdge = up && !prevUp;
-    *downEdge = down && !prevDown;
-    *leftEdge = left && !prevLeft;
-    *rightEdge = right && !prevRight;
-    *confirmEdge = confirm && !prevConfirm;
-
-    prevUp = up;
-    prevDown = down;
-    prevLeft = left;
-    prevRight = right;
-    prevConfirm = confirm;
+    *upEdge = buttonUpPressed();
+    *downEdge = buttonDownPressed();
+    *leftEdge = buttonLeftPressed();
+    *rightEdge = buttonRightPressed();
+    *confirmEdge = buttonConfirmPressed();
 }
 
 static void handleCrossNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge) {
@@ -384,6 +369,31 @@ static void handleContactsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     }
 }
 
+static void openNetworkList() {
+    isWaitingScan = wifiScanStart();
+    scannedCount = 0;
+    wifiListSelected = 0;
+    showUnsavedNetworkMessage = false;
+    settingsMode = 1;
+}
+
+static void connectToSelectedNetwork() {
+    const WifiScanResult* network = &scannedNetworks[wifiListSelected];
+    char password[WIFI_NETWORKS_PASSWORD_MAX_LEN] = "";
+
+    wifiNetworksLoad(&savedNetworks);
+
+    if (!wifiNetworksFind(&savedNetworks, network->ssid, password) && !network->isOpen) {
+        showUnsavedNetworkMessage = true;
+
+        return;
+    }
+
+    wifiStartConnect(network->ssid, password);
+    settingsMode = 0;
+    showUnsavedNetworkMessage = false;
+}
+
 static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, bool rightEdge, bool confirmEdge) {
     if (settingsMode == 0) {
         if (upEdge) {
@@ -414,19 +424,15 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
 
         if (leftEdge || rightEdge || confirmEdge) {
             if (settingsFocus == 0) {
-                bool newState = !wifiIsEnabled();
-
-                wifiSetEnabled(newState);
-
-                if (wifiIsEnabled()) {
-                    scannedCount = wifiScanNetworks(scannedSsids, WIFI_SCAN_MAX_RESULTS);
-                    wifiListSelected = 0;
-                    showUnsavedNetworkMessage = false;
-                    settingsMode = 1;
+                if (wifiIsEnabled() && leftEdge) {
+                    settingsSetWifi(false);
+                }
+                else if (wifiIsEnabled() || settingsSetWifi(true)) {
+                    openNetworkList();
                 }
             }
             else {
-                bleSetEnabled(!bleIsEnabled());
+                settingsSetBluetooth(!bleIsEnabled());
             }
 
             needsRedraw = true;
@@ -460,18 +466,7 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     }
 
     if ((rightEdge || confirmEdge) && scannedCount > 0) {
-        wifiNetworksLoad(&savedNetworks);
-
-        char password[WIFI_NETWORKS_PASSWORD_MAX_LEN];
-
-        if (wifiNetworksFind(&savedNetworks, scannedSsids[wifiListSelected], password)) {
-            wifiConnect(scannedSsids[wifiListSelected], password);
-            settingsMode = 0;
-            showUnsavedNetworkMessage = false;
-        }
-        else {
-            showUnsavedNetworkMessage = true;
-        }
+        connectToSelectedNetwork();
 
         needsRedraw = true;
     }
@@ -618,9 +613,42 @@ static void drawContactScreen() {
 static const char* readNetworkRow(int index, char* out, size_t outSize) {
     char password[WIFI_NETWORKS_PASSWORD_MAX_LEN];
 
-    snprintf(out, outSize, "%s", scannedSsids[index]);
+    snprintf(out, outSize, "%s", scannedNetworks[index].ssid);
 
-    return wifiNetworksFind(&savedNetworks, scannedSsids[index], password) ? "*" : NULL;
+    if (wifiNetworksFind(&savedNetworks, scannedNetworks[index].ssid, password)) {
+        return "*";
+    }
+
+    return scannedNetworks[index].isOpen ? "OPEN" : NULL;
+}
+
+static void drawWifiStatus(int y) {
+    const char* message = NULL;
+
+    drawnWifiState = wifiGetState();
+
+    switch (drawnWifiState) {
+        case WIFI_STATE_CONNECTING:
+            message = "WIFI CONNECTING...";
+            break;
+
+        case WIFI_STATE_CONNECTED:
+            message = "WIFI CONNECTED";
+            break;
+
+        case WIFI_STATE_FAILED:
+            message = "WIFI FAILED";
+            break;
+
+        default:
+            return;
+    }
+
+    char ssid[LIST_TEXT_MAX_LEN];
+    truncateForLine(wifiGetSsid(), ssid, sizeof(ssid), LIST_MAX_LINE_CHARS);
+
+    fbDrawText(4, y, message, FB_BLACK, 0);
+    fbDrawText(4, y + LIST_LINE_HEIGHT, ssid, FB_BLACK, 0);
 }
 
 static void drawSettingsScreen() {
@@ -628,6 +656,12 @@ static void drawSettingsScreen() {
 
     if (settingsMode == 1) {
         fbDrawText(4, 8, "SELECT NETWORK", FB_BLACK, 0);
+
+        if (isWaitingScan) {
+            fbDrawText(4, 28, "SCANNING...", FB_BLACK, 0);
+
+            return;
+        }
 
         if (scannedCount == 0) {
             fbDrawText(4, 28, "NO NETWORKS FOUND", FB_BLACK, EINK_WIDTH - 8);
@@ -675,11 +709,11 @@ static void drawSettingsScreen() {
     fbDrawText(10, barY + 8, "BLUETOOTH", btFocused ? FB_WHITE : FB_BLACK, 0);
     fbDrawText(EINK_WIDTH - 10 - 3 * (FB_FONT_WIDTH + 1), barY + 8, bleIsEnabled() ? "ON" : "OFF", btFocused ? FB_WHITE : FB_BLACK, 0);
 
-    if (wifiGetState() == WIFI_STATE_CONNECTED) {
-        fbDrawText(4, barY + barHeight + 12, "WIFI CONNECTED", FB_BLACK, 0);
-    }
-    else if (wifiGetState() == WIFI_STATE_FAILED) {
-        fbDrawText(4, barY + barHeight + 12, "WIFI FAILED", FB_BLACK, 0);
+    drawWifiStatus(barY + barHeight + 12);
+
+    if (wifiFocused && wifiIsEnabled()) {
+        fbDrawText(4, barY + barHeight + 48, "LEFT: TURN OFF", FB_BLACK, 0);
+        fbDrawText(4, barY + barHeight + 60, "RIGHT: NETWORKS", FB_BLACK, 0);
     }
 
     int logoWidth = strlen("UHBADGE") * (FB_FONT_WIDTH + 1);
@@ -773,12 +807,37 @@ void uiInit() {
     needsRedraw = false;
 }
 
+// The connection and the scan go on in the background: the screen must show when something changes
+static void pollSettingsChanges() {
+    if (currentScreen != SCREEN_SETTINGS) {
+        return;
+    }
+
+    if (settingsMode == 0) {
+        if (wifiGetState() != drawnWifiState) {
+            needsRedraw = true;
+        }
+    }
+    else if (isWaitingScan && !wifiScanIsActive()) {
+        isWaitingScan = false;
+        scannedCount = wifiScanGetResults(scannedNetworks, WIFI_SCAN_MAX_RESULTS);
+        needsRedraw = true;
+    }
+}
+
 void uiUpdate() {
     bool upEdge, downEdge, leftEdge, rightEdge, confirmEdge;
     
     readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge, &confirmEdge);
 
-    if (!upEdge && !downEdge && !leftEdge && !rightEdge && !confirmEdge && !needsRedraw) {
+    bool hasPress = upEdge || downEdge || leftEdge || rightEdge || confirmEdge;
+
+    // A press refers to what is on the display now, so it comes before the changes
+    if (!hasPress) {
+        pollSettingsChanges();
+    }
+
+    if (!hasPress && !needsRedraw) {
         if (to_ms_since_boot(get_absolute_time()) - lastRefreshMs > UI_DISPLAY_SLEEP_MS) {
             einkSleep();
         }

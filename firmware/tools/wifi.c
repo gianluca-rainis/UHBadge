@@ -1,20 +1,30 @@
 #include "wifi.h"
 #include "radio.h"
-#include "storage.h"
+#include "wifiNetworks.h"
 #include "hardware/watchdog.h"
 #include "pico/cyw43_arch.h"
 
-#include <string.h>
 #include <stdio.h>
+#include <string.h>
 
 static WifiState currentState = WIFI_STATE_DISCONNECTED;
 static bool wifiEnabledFlag = false;
 
-typedef struct {
-    char (*ssidsOut)[WIFI_SSID_MAX_LEN];
-    int maxCount;
-    int foundCount;
-} ScanContext;
+static char joinSsid[WIFI_SSID_MAX_LEN];
+static char joinPassword[WIFI_PASSWORD_MAX_LEN];
+static bool joinIsWaiting = false; // the old link or a scan must end before the join can start
+static absolute_time_t joinDeadline;
+
+static WifiScanResult scanResults[WIFI_SCAN_MAX_RESULTS];
+static int scanResultCount = 0;
+static bool isScanning = false;
+static absolute_time_t scanDeadline;
+
+static SavedNetworksList autoNetworks;
+static int autoNextCandidate = 0;
+static bool autoIsPaused = false;
+static uint32_t autoLastAttemptMs = 0;
+static uint32_t autoRetryDelayMs = 0; // 0 = the next attempt can start immediately
 
 bool wifiInit() {
     if (!radioInit(RADIO_USER_WIFI)) {
@@ -41,62 +51,89 @@ bool wifiInit() {
     return true;
 }
 
-// Like cyw43_arch_wifi_connect_timeout_ms(), which would wait for longer than the watchdog allows
-static bool joinNetwork(const char* ssid, const char* password, uint32_t auth) {
-    if (cyw43_arch_wifi_connect_async(ssid, password, auth) != 0) {
-        return false;
+static void leaveNetwork() {
+    if (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN) {
+        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
     }
-
-    absolute_time_t deadline = make_timeout_time_ms(WIFI_CONNECT_TIMEOUT_MS);
-
-    while (!time_reached(deadline)) {
-        watchdog_update();
-        radioPoll();
-
-        int linkStatus = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-
-        if (linkStatus == CYW43_LINK_UP) {
-            return true;
-        }
-
-        if (linkStatus == CYW43_LINK_NONET) {
-            // Not found: it can happen with a weak signal, so it tries until the timeout
-            if (cyw43_arch_wifi_connect_async(ssid, password, auth) != 0) {
-                return false;
-            }
-        }
-        else if (linkStatus < 0) {
-            return false;
-        }
-
-        sleep_ms(10);
-    }
-
-    return false;
 }
 
-bool wifiConnect(const char* ssid, const char* password) {
+static bool requestJoin() {
+    bool isOpen = joinPassword[0] == '\0';
+
+    return cyw43_arch_wifi_connect_async(joinSsid, isOpen ? NULL : joinPassword, isOpen ? CYW43_AUTH_OPEN : CYW43_AUTH_WPA2_AES_PSK) == 0;
+}
+
+static void failJoin() {
+    leaveNetwork();
+    currentState = WIFI_STATE_FAILED;
+}
+
+static void pollJoin() {
+    int linkStatus = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+
+    if (joinIsWaiting) {
+        // With the old link still up, the driver would report the new connection as successful right away
+        if (wifiScanIsActive() || (linkStatus != CYW43_LINK_DOWN && !time_reached(joinDeadline))) {
+            return;
+        }
+
+        joinIsWaiting = false;
+        joinDeadline = make_timeout_time_ms(WIFI_CONNECT_TIMEOUT_MS);
+
+        if (!requestJoin()) {
+            failJoin();
+        }
+
+        return;
+    }
+
+    if (linkStatus == CYW43_LINK_UP) {
+        currentState = WIFI_STATE_CONNECTED;
+    }
+    else if (time_reached(joinDeadline)) {
+        failJoin();
+    }
+    else if (linkStatus == CYW43_LINK_NONET) {
+        // Not found: it can happen with a weak signal, so it tries until the timeout
+        if (!requestJoin()) {
+            failJoin();
+        }
+    }
+    else if (linkStatus < 0) {
+        failJoin();
+    }
+}
+
+bool wifiStartConnect(const char* ssid, const char* password) {
     if (!wifiEnabledFlag) {
         return false;
     }
 
-    // With the old link still up, the driver would report the new connection as successful right away
-    wifiDisconnect();
+    leaveNetwork();
 
+    snprintf(joinSsid, sizeof(joinSsid), "%s", ssid);
+    snprintf(joinPassword, sizeof(joinPassword), "%s", password);
+
+    joinIsWaiting = true;
+    joinDeadline = make_timeout_time_ms(WIFI_DISCONNECT_TIMEOUT_MS);
     currentState = WIFI_STATE_CONNECTING;
 
-    bool isOpen = password[0] == '\0';
+    return true;
+}
 
-    if (!joinNetwork(ssid, isOpen ? NULL : password, isOpen ? CYW43_AUTH_OPEN : CYW43_AUTH_WPA2_AES_PSK)) {
-        wifiDisconnect();
-        currentState = WIFI_STATE_FAILED;
-
+bool wifiConnect(const char* ssid, const char* password) {
+    if (!wifiStartConnect(ssid, password)) {
         return false;
     }
 
-    currentState = WIFI_STATE_CONNECTED;
+    while (currentState == WIFI_STATE_CONNECTING) {
+        watchdog_update();
+        radioPoll();
+        wifiPoll();
+        sleep_ms(10);
+    }
 
-    return true;
+    return currentState == WIFI_STATE_CONNECTED;
 }
 
 void wifiDisconnect() {
@@ -104,51 +141,26 @@ void wifiDisconnect() {
         return;
     }
 
-    if (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN) {
-        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+    leaveNetwork();
 
-        // The link goes down only when the chip confirms it
-        absolute_time_t deadline = make_timeout_time_ms(WIFI_DISCONNECT_TIMEOUT_MS);
+    // The link goes down only when the chip confirms it
+    absolute_time_t deadline = make_timeout_time_ms(WIFI_DISCONNECT_TIMEOUT_MS);
 
-        while (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN && !time_reached(deadline)) {
-            watchdog_update();
-            radioPoll();
-            sleep_ms(10);
-        }
+    while (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_DOWN && !time_reached(deadline)) {
+        watchdog_update();
+        radioPoll();
+        sleep_ms(10);
     }
 
     currentState = WIFI_STATE_DISCONNECTED;
 }
 
-bool wifiConnectFromStorage() {
-    char content[WIFI_SSID_MAX_LEN + WIFI_PASSWORD_MAX_LEN + 4];
-
-    if (!storageReadTextFile("/wifi.txt", content, sizeof(content))) {
-        currentState = WIFI_STATE_FAILED;
-
-        return false;
-    }
-
-    char ssid[WIFI_SSID_MAX_LEN] = {0};
-    char password[WIFI_PASSWORD_MAX_LEN] = {0};
-
-    char* line1 = strtok(content, "\r\n");
-    char* line2 = strtok(NULL, "\r\n");
-
-    if (line1 == NULL || line2 == NULL) {
-        currentState = WIFI_STATE_FAILED;
-
-        return false; // /wifi.txt without SSID or password
-    }
-
-    strncpy(ssid, line1, WIFI_SSID_MAX_LEN - 1);
-    strncpy(password, line2, WIFI_PASSWORD_MAX_LEN - 1);
-
-    return wifiConnect(ssid, password);
-}
-
 WifiState wifiGetState() {
     return currentState;
+}
+
+const char* wifiGetSsid() {
+    return joinSsid;
 }
 
 bool wifiGetIpAddress(char* out, size_t outSize) {
@@ -161,6 +173,12 @@ bool wifiGetIpAddress(char* out, size_t outSize) {
 
 void wifiPoll() {
     if (!wifiEnabledFlag || currentState == WIFI_STATE_FAILED) {
+        return;
+    }
+
+    if (currentState == WIFI_STATE_CONNECTING) {
+        pollJoin();
+
         return;
     }
 
@@ -186,14 +204,13 @@ void wifiSetEnabled(bool enabled) {
         cyw43_arch_disable_sta_mode();
         radioRelease(RADIO_USER_WIFI);
 
+        isScanning = false;
         wifiEnabledFlag = false;
     }
 }
 
 static int scanResultCallback(void* env, const cyw43_ev_scan_result_t* result) {
-    ScanContext* ctx = (ScanContext*)env;
-
-    if (result == NULL || result->ssid_len == 0) {
+    if (result == NULL || result->ssid_len == 0 || !isScanning) {
         return 0;
     }
 
@@ -207,53 +224,151 @@ static int scanResultCallback(void* env, const cyw43_ev_scan_result_t* result) {
     memcpy(ssid, result->ssid, len);
     ssid[len] = '\0';
 
-    for (int i = 0; i < ctx->foundCount; i++) {
-        if (strcmp(ctx->ssidsOut[i], ssid) == 0) {
+    for (int i = 0; i < scanResultCount; i++) {
+        if (strcmp(scanResults[i].ssid, ssid) == 0) {
             return 0;
         }
     }
 
-    if (ctx->foundCount < ctx->maxCount) {
-        strncpy(ctx->ssidsOut[ctx->foundCount], ssid, WIFI_SSID_MAX_LEN - 1);
-        ctx->ssidsOut[ctx->foundCount][WIFI_SSID_MAX_LEN - 1] = '\0';
-        ctx->foundCount++;
+    if (scanResultCount < WIFI_SCAN_MAX_RESULTS) {
+        strcpy(scanResults[scanResultCount].ssid, ssid);
+        scanResults[scanResultCount].isOpen = result->auth_mode == 0;
+        scanResultCount++;
     }
 
     return 0;
 }
 
-int wifiScanNetworks(char ssidsOut[][WIFI_SSID_MAX_LEN], int maxCount) {
+bool wifiScanStart() {
     if (!wifiEnabledFlag) {
-        return 0;
+        return false;
     }
 
-    static ScanContext ctx;
+    if (wifiScanIsActive()) {
+        return true;
+    }
 
-    ctx.ssidsOut = ssidsOut;
-    ctx.maxCount = maxCount;
-    ctx.foundCount = 0;
+    if (currentState == WIFI_STATE_CONNECTING) {
+        wifiDisconnect();
+    }
+
+    scanResultCount = 0;
 
     cyw43_wifi_scan_options_t scanOptions;
     memset(&scanOptions, 0, sizeof(scanOptions));
 
-    int err = cyw43_wifi_scan(&cyw43_state, &scanOptions, &ctx, scanResultCallback);
+    if (cyw43_wifi_scan(&cyw43_state, &scanOptions, NULL, scanResultCallback) != 0) {
+        return false;
+    }
 
-    if (err != 0) {
+    isScanning = true;
+    scanDeadline = make_timeout_time_ms(WIFI_SCAN_TIMEOUT_MS);
+
+    return true;
+}
+
+bool wifiScanIsActive() {
+    if (isScanning && (!cyw43_wifi_scan_active(&cyw43_state) || time_reached(scanDeadline))) {
+        isScanning = false;
+    }
+
+    return isScanning;
+}
+
+int wifiScanGetResults(WifiScanResult* out, int maxCount) {
+    int count = scanResultCount < maxCount ? scanResultCount : maxCount;
+
+    memcpy(out, scanResults, sizeof(WifiScanResult) * count);
+
+    return count;
+}
+
+int wifiScanNetworks(WifiScanResult* out, int maxCount) {
+    if (!wifiScanStart()) {
         return 0;
     }
 
-    uint32_t start = to_ms_since_boot(get_absolute_time());
-
-    while (cyw43_wifi_scan_active(&cyw43_state)) {
+    while (wifiScanIsActive()) {
         watchdog_update();
         radioPoll();
-
-        if (to_ms_since_boot(get_absolute_time()) - start > WIFI_SCAN_TIMEOUT_MS) {
-            break;
-        }
-
         sleep_ms(50);
     }
 
-    return ctx.foundCount;
+    return wifiScanGetResults(out, maxCount);
+}
+
+static void resetAutoConnect() {
+    autoNetworks.count = 0;
+    autoNextCandidate = 0;
+    autoRetryDelayMs = 0;
+}
+
+static bool isInRange(const char* ssid) {
+    for (int i = 0; i < scanResultCount; i++) {
+        if (strcmp(scanResults[i].ssid, ssid) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool connectToNextCandidate() {
+    while (autoNextCandidate < autoNetworks.count) {
+        const SavedNetwork* network = &autoNetworks.networks[autoNextCandidate++];
+
+        if (network->autoConnect && isInRange(network->ssid)) {
+            return wifiStartConnect(network->ssid, network->password);
+        }
+    }
+
+    return false;
+}
+
+static void startAutoConnectAttempt() {
+    autoLastAttemptMs = to_ms_since_boot(get_absolute_time());
+    autoNextCandidate = 0;
+
+    wifiNetworksLoad(&autoNetworks);
+
+    if (!wifiNetworksHasAutoConnect(&autoNetworks)) {
+        autoRetryDelayMs = WIFI_AUTO_CONNECT_MIN_RETRY_MS; // only the file is read again, the radio is not used
+
+        return;
+    }
+
+    wifiScanStart();
+    autoRetryDelayMs = autoRetryDelayMs == 0 ? WIFI_AUTO_CONNECT_MIN_RETRY_MS : autoRetryDelayMs * 2;
+
+    if (autoRetryDelayMs > WIFI_AUTO_CONNECT_MAX_RETRY_MS) {
+        autoRetryDelayMs = WIFI_AUTO_CONNECT_MAX_RETRY_MS;
+    }
+}
+
+void wifiAutoConnectPoll() {
+    if (!wifiEnabledFlag || currentState == WIFI_STATE_CONNECTED) {
+        autoIsPaused = false;
+        resetAutoConnect();
+
+        return;
+    }
+
+    if (currentState == WIFI_STATE_CONNECTING) {
+        autoIsPaused = false;
+
+        return;
+    }
+
+    if (autoIsPaused || wifiScanIsActive() || connectToNextCandidate()) {
+        return;
+    }
+
+    if (to_ms_since_boot(get_absolute_time()) - autoLastAttemptMs >= autoRetryDelayMs) {
+        startAutoConnectAttempt();
+    }
+}
+
+void wifiAutoConnectPause() {
+    autoIsPaused = true;
+    resetAutoConnect();
 }

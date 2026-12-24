@@ -219,6 +219,28 @@ bool jsonReadString(const char* start, const char* end, const char* key, char* o
     return true;
 }
 
+bool jsonReadBool(const char* start, const char* end, const char* key, bool* out) {
+    const char* value = jsonFindValue(start, end, key);
+
+    if (value == NULL) {
+        return false;
+    }
+
+    if (end - value >= 4 && memcmp(value, "true", 4) == 0) {
+        *out = true;
+
+        return true;
+    }
+
+    if (end - value >= 5 && memcmp(value, "false", 5) == 0) {
+        *out = false;
+
+        return true;
+    }
+
+    return false;
+}
+
 const char* jsonFindClosing(const char* open, const char* end) {
     int depth = 0;
 

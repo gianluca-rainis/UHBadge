@@ -4,6 +4,7 @@
 #include "tools/sdStructure.h"
 #include "tools/nfc.h"
 #include "tools/radio.h"
+#include "tools/settings.h"
 #include "tools/wifi.h"
 #include "tools/ble.h"
 #include "tools/console.h"
@@ -102,6 +103,8 @@ void setup() {
         * gpio_set_dir(GPIO_EXPANSION_ADC1, GPIO_IN);
     */
 
+    buttonsInit();
+
     einkInit();
     einkClear();
 
@@ -113,6 +116,8 @@ void setup() {
     uiInit();
 
     consoleInit(restartedByWatchdog);
+
+    settingsRestore();
 }
 
 /* 
@@ -123,9 +128,11 @@ void loop() {
 
     radioPoll();
     wifiPoll();
+    wifiAutoConnectPoll();
     blePoll();
 
     if (sdStructurePoll()) {
+        settingsRestore();
         uiRequestRedraw(false);
     }
 
