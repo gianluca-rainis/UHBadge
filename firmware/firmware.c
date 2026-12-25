@@ -7,6 +7,7 @@
 #include "tools/settings.h"
 #include "tools/wifi.h"
 #include "tools/ble.h"
+#include "tools/contactExchange.h"
 #include "tools/console.h"
 #include "hardware/gpio.h"
 #include "hardware/watchdog.h"
@@ -130,6 +131,7 @@ void loop() {
     wifiPoll();
     wifiAutoConnectPoll();
     blePoll();
+    contactExchangePoll();
 
     if (sdStructurePoll()) {
         settingsRestore();

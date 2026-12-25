@@ -14,7 +14,8 @@ typedef struct {
 // Folders, in creation order (a parent always comes before its children).
 static const char* const directories[] = {
     SD_DIR_MAIN,
-    SD_DIR_WIFI
+    SD_DIR_WIFI,
+    SD_DIR_CONTACTS
 };
 
 // Default content of the files,.
@@ -38,6 +39,14 @@ static const char* const directories[] = {
     "    ]\n" \
     "}\n"
 
+#define DEFAULT_CONTACTS_EXCHANGE_JSON \
+    "{\n" \
+    "    \"name\": \"\",\n" \
+    "    \"email\": \"\",\n" \
+    "    \"phone\": \"\",\n" \
+    "    \"site\": \"\"\n" \
+    "}\n"
+
 #define DEFAULT_NETWORKS_JSON \
     "{\n" \
     "    \"networks\": []\n" \
@@ -46,6 +55,7 @@ static const char* const directories[] = {
 static const SdFileEntry files[SD_FILE_COUNT] = {
     [SD_FILE_BADGE] = { SD_PATH_BADGE_JSON, DEFAULT_BADGE_JSON },
     [SD_FILE_CONTACTS] = { SD_PATH_CONTACTS_JSON, DEFAULT_CONTACTS_JSON },
+    [SD_FILE_CONTACTS_EXCHANGE] = { SD_PATH_CONTACTS_EXCHANGE_JSON, DEFAULT_CONTACTS_EXCHANGE_JSON },
     [SD_FILE_NETWORKS] = { SD_PATH_NETWORKS_JSON, DEFAULT_NETWORKS_JSON }
 };
 

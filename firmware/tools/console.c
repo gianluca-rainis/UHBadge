@@ -1,6 +1,7 @@
 #include "console.h"
 #include "badgeData.h"
 #include "ble.h"
+#include "contactExchange.h"
 #include "nfc.h"
 #include "sdStructure.h"
 #include "settings.h"
@@ -131,6 +132,7 @@ static void setBadgeField(const char* field, const char* value) {
     switch (badgeDataSetField(field, value)) {
         case BADGE_SET_OK:
             printf("OK\n");
+            contactExchangeRefreshName();
             uiRequestRedraw(false);
             break;
 
@@ -248,6 +250,7 @@ static void writeFile(const char* path, const char* text) {
     }
 
     printf("OK\n");
+    contactExchangeRefreshName();
     uiRequestRedraw(false);
 }
 

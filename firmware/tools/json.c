@@ -177,14 +177,7 @@ static uint32_t readEscape(const char** p, const char* end) {
     }
 }
 
-bool jsonReadString(const char* start, const char* end, const char* key, char* out, size_t outSize) {
-    size_t length;
-    const char* p = jsonFindString(start, end, key, &length);
-
-    if (p == NULL) {
-        return false;
-    }
-
+static void copyUnescaped(const char* p, size_t length, char* out, size_t outSize) {
     const char* valueEnd = p + length;
     size_t outLen = 0;
 
@@ -215,8 +208,58 @@ bool jsonReadString(const char* start, const char* end, const char* key, char* o
     }
 
     out[outLen] = '\0';
+}
+
+bool jsonReadString(const char* start, const char* end, const char* key, char* out, size_t outSize) {
+    size_t length;
+    const char* p = jsonFindString(start, end, key, &length);
+
+    if (p == NULL) {
+        return false;
+    }
+
+    copyUnescaped(p, length, out, outSize);
 
     return true;
+}
+
+bool jsonNextStringMember(const char** p, const char* end, char* key, size_t keySize, char* value, size_t valueSize) {
+    const char* quote;
+
+    while ((quote = memchr(*p, '"', end - *p)) != NULL) {
+        const char* closing = findClosingQuote(quote, end);
+
+        if (closing == NULL) {
+            return false;
+        }
+
+        const char* next = skipSpaces(closing + 1, end);
+        *p = closing + 1;
+
+        if (next >= end || *next != ':') {
+            continue;
+        }
+
+        next = skipSpaces(next + 1, end);
+
+        if (next >= end || *next != '"') {
+            continue;
+        }
+
+        const char* valueClosing = findClosingQuote(next, end);
+
+        if (valueClosing == NULL) {
+            return false;
+        }
+
+        copyUnescaped(quote + 1, closing - quote - 1, key, keySize);
+        copyUnescaped(next + 1, valueClosing - next - 1, value, valueSize);
+        *p = valueClosing + 1;
+
+        return true;
+    }
+
+    return false;
 }
 
 bool jsonReadBool(const char* start, const char* end, const char* key, bool* out) {

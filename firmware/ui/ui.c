@@ -3,6 +3,7 @@
 #include "../tools/sdStructure.h"
 #include "../tools/storage.h"
 #include "../tools/badgeData.h"
+#include "../tools/contactExchange.h"
 #include "../tools/contactsData.h"
 #include "../tools/qrRender.h"
 #include "../tools/nfc.h"
@@ -43,6 +44,9 @@ static int wifiListSelected = 0;
 static int wifiListScroll = 0;
 static SavedNetworksList savedNetworks;
 static bool showUnsavedNetworkMessage = false;
+
+static ScreenId screenBeforeExchange = SCREEN_BADGE;
+static ExchangeState drawnExchangeState = EXCHANGE_IDLE;
 
 static void openWifi();
 static void openBluetooth();
@@ -472,6 +476,43 @@ static void handleSettingsNavigation(bool upEdge, bool downEdge, bool leftEdge, 
     }
 }
 
+static void handleExchangeNavigation(bool leftEdge, bool confirmEdge) {
+    // The state may have changed after it was drawn: the user would accept something not shown
+    if (contactExchangeGetState() != drawnExchangeState) {
+        return;
+    }
+
+    switch (drawnExchangeState) {
+        case EXCHANGE_PROMPT:
+        case EXCHANGE_NO_ANSWER:
+        case EXCHANGE_REFUSED:
+        case EXCHANGE_LINK_LOST:
+        case EXCHANGE_FILE_ERROR:
+            if (confirmEdge) {
+                contactExchangeAccept();
+            }
+            else if (leftEdge) {
+                contactExchangeClose();
+            }
+            break;
+
+        case EXCHANGE_WAITING:
+            if (leftEdge) {
+                contactExchangeClose();
+            }
+            break;
+
+        case EXCHANGE_DONE:
+            if (leftEdge || confirmEdge) {
+                contactExchangeClose();
+            }
+            break;
+
+        default:
+            break;
+    }
+}
+
 static void drawSdProblem() {
     const char* message = NULL;
 
@@ -732,6 +773,73 @@ static void drawGithubTrophiesScreen() {
     fbDrawText(8, 16, "TROPHIES", FB_BLACK, 0);
 }
 
+static void drawExchangeScreen() {
+    const char* message = "";
+    const char* confirmHint = NULL;
+    const char* leftHint = NULL;
+
+    drawnExchangeState = contactExchangeGetState();
+
+    switch (drawnExchangeState) {
+        case EXCHANGE_PROMPT:
+            message = "SHARE CONTACTS WITH:";
+            confirmHint = "CONFIRM: YES";
+            leftHint = "LEFT: NO";
+            break;
+
+        case EXCHANGE_WAITING:
+            message = "WAITING FOR:";
+            leftHint = "LEFT: CANCEL";
+            break;
+
+        case EXCHANGE_SENDING:
+            message = "EXCHANGING WITH:";
+            break;
+
+        case EXCHANGE_DONE:
+            message = "CONTACT SAVED:";
+            leftHint = "LEFT: CLOSE";
+            break;
+
+        case EXCHANGE_NO_ANSWER:
+            message = "NO ANSWER FROM:";
+            break;
+
+        case EXCHANGE_REFUSED:
+            message = "REFUSED BY:";
+            break;
+
+        case EXCHANGE_LINK_LOST:
+            message = "LINK LOST WITH:";
+            break;
+
+        case EXCHANGE_FILE_ERROR:
+            message = "SD FILE ERROR WITH:";
+            break;
+
+        default:
+            break;
+    }
+
+    if (drawnExchangeState >= EXCHANGE_NO_ANSWER) {
+        confirmHint = "CONFIRM: RETRY";
+        leftHint = "LEFT: CLOSE";
+    }
+
+    fbDrawText(4, 8, "CONTACT EXCHANGE", FB_BLACK, 0);
+    fbDrawHline(4, 22, EINK_WIDTH - 8, FB_BLACK);
+    fbDrawText(4, 40, message, FB_BLACK, EINK_WIDTH - 8);
+    fbDrawText(4, 90, contactExchangeGetPeerName(), FB_BLACK, EINK_WIDTH - 8);
+
+    if (confirmHint != NULL) {
+        fbDrawText(4, EINK_HEIGHT - 32, confirmHint, FB_BLACK, 0);
+    }
+
+    if (leftHint != NULL) {
+        fbDrawText(4, EINK_HEIGHT - 16, leftHint, FB_BLACK, 0);
+    }
+}
+
 static void drawAppsMenuScreen() {
     int cellW = EINK_WIDTH / MENU_COLS - 2;
     int cellH = 48;
@@ -787,6 +895,10 @@ static void renderCurrentScreen() {
         case SCREEN_APPS_MENU:
             drawAppsMenuScreen();
             break;
+
+        case SCREEN_EXCHANGE:
+            drawExchangeScreen();
+            break;
     }
 
     einkWriteFramebuffer(fbGetBuffer());
@@ -825,6 +937,23 @@ static void pollSettingsChanges() {
     }
 }
 
+static void pollExchange() {
+    ExchangeState exchangeState = contactExchangeGetState();
+
+    if (currentScreen == SCREEN_EXCHANGE) {
+        if (exchangeState == EXCHANGE_IDLE) {
+            uiGoToScreen(screenBeforeExchange);
+        }
+        else if (exchangeState != drawnExchangeState) {
+            needsRedraw = true;
+        }
+    }
+    else if (exchangeState != EXCHANGE_IDLE) {
+        screenBeforeExchange = currentScreen;
+        uiGoToScreen(SCREEN_EXCHANGE);
+    }
+}
+
 void uiUpdate() {
     bool upEdge, downEdge, leftEdge, rightEdge, confirmEdge;
     
@@ -835,6 +964,7 @@ void uiUpdate() {
     // A press refers to what is on the display now, so it comes before the changes
     if (!hasPress) {
         pollSettingsChanges();
+        pollExchange();
     }
 
     if (!hasPress && !needsRedraw) {
@@ -854,12 +984,22 @@ void uiUpdate() {
     else if (currentScreen == SCREEN_SETTINGS) {
         handleSettingsNavigation(upEdge, downEdge, leftEdge, rightEdge, confirmEdge);
     }
+    else if (currentScreen == SCREEN_EXCHANGE) {
+        handleExchangeNavigation(leftEdge, confirmEdge);
+    }
     else {
         handleCrossNavigation(upEdge, downEdge, leftEdge, rightEdge);
     }
 
     if (needsRedraw) {
+        bool isExchangeOpening = currentScreen == SCREEN_EXCHANGE && contactExchangeGetState() == EXCHANGE_PROMPT;
+
         renderCurrentScreen();
         needsRedraw = false;
+
+        if (isExchangeOpening) {
+            // What was pressed before the question was visible is not an answer
+            readButtonEdges(&upEdge, &downEdge, &leftEdge, &rightEdge, &confirmEdge);
+        }
     }
 }

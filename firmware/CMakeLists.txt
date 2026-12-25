@@ -22,6 +22,7 @@ add_executable(UHBadge
 	tools/ble.c
 	tools/buttons.c
 	tools/console.c
+	tools/contactExchange.c
 	tools/contactsData.c
 	tools/diskio.c
 	tools/json.c

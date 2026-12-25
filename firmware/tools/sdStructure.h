@@ -7,15 +7,18 @@
     // Folders and files the firmware expects on the SD card.
     #define SD_DIR_MAIN "/UHBadge-main"
     #define SD_DIR_WIFI "/UHBadge-wifi"
+    #define SD_DIR_CONTACTS "/UHBadge-contacts" // contacts received from the other badges, one file each
 
     #define SD_PATH_BADGE_JSON SD_DIR_MAIN "/badge.json"
     #define SD_PATH_CONTACTS_JSON SD_DIR_MAIN "/contacts.json"
+    #define SD_PATH_CONTACTS_EXCHANGE_JSON SD_DIR_MAIN "/contactsExchange.json" // what is given to the other badges
     #define SD_PATH_SETTINGS_JSON SD_DIR_MAIN "/settings.json" // written by the firmware at the first change
     #define SD_PATH_NETWORKS_JSON SD_DIR_WIFI "/networks.json"
 
     typedef enum {
         SD_FILE_BADGE,
         SD_FILE_CONTACTS,
+        SD_FILE_CONTACTS_EXCHANGE,
         SD_FILE_NETWORKS,
         SD_FILE_COUNT
     } SdFileId;
