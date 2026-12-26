@@ -11,6 +11,7 @@
     #define BLE_NEARBY_TIMEOUT_MS 60000 // Time to consider a badge "nearby" since last seen (in milliseconds)
 
     #define BLE_ADDRESS_LEN 6
+    #define BLE_BADGE_ID_LEN 9 // 8 letters and the terminator
 
     typedef struct {
         uint8_t address[BLE_ADDRESS_LEN];
@@ -49,6 +50,13 @@
     int bleScanDevices(BleDevice* out, int maxCount, uint32_t durationMs);
 
     void bleGetAddress(uint8_t* out);
+
+    // Unique name of a badge, obtained from its address: it never changes, and every badge
+    // can work out the one of the others. out must have room for BLE_BADGE_ID_LEN characters.
+    void bleGetBadgeId(const uint8_t* address, char* out);
+
+    // The one of this badge, also with the Bluetooth off. Returns false if the radio module has never answered.
+    bool bleGetOwnBadgeId(char* out);
 
     // Tells the badges around that the user has accepted an exchange.
     void bleSetExchangeWanted(bool wanted);

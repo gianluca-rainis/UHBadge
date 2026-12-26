@@ -33,6 +33,7 @@
 
     ExchangeState contactExchangeGetState();
     const char* contactExchangeGetPeerName();
+    const char* contactExchangeGetPeerBadgeId();
 
     // Accepts the proposed exchange, or tries again after a failure.
     void contactExchangeAccept();

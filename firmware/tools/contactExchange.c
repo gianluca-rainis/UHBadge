@@ -41,6 +41,7 @@ static uint32_t stateStartMs = 0;
 static uint8_t peerAddress[BLE_ADDRESS_LEN];
 static uint8_t peerAddressType = 0;
 static char peerName[EXCHANGE_NAME_MAX_LEN];
+static char peerBadgeId[BLE_BADGE_ID_LEN] = "";
 
 static bool peerHasAccepted = false;
 static bool acceptIsSent = false;
@@ -154,6 +155,7 @@ static void resetProgress() {
 static void startPrompt(const uint8_t* address, uint8_t addressType, const char* name) {
     memcpy(peerAddress, address, BLE_ADDRESS_LEN);
     peerAddressType = addressType;
+    bleGetBadgeId(peerAddress, peerBadgeId);
 
     resetProgress();
     setPeerName(name);
@@ -227,7 +229,7 @@ static bool loadOwnContact(char* nameOut, size_t nameSize) {
     return buildContact(fileJson, badgeName, contactJson, BLE_LINK_MESSAGE_MAX_LEN - 1, nameOut, nameSize);
 }
 
-// Characters not allowed by FAT are replaced. The end of the address distinguishes people with the same name.
+// Characters not allowed by FAT are replaced. The identifier of the badge distinguishes people with the same name.
 static void buildContactPath(const char* name, char* out, size_t outSize) {
     char fileName[CONTACT_FILE_NAME_MAX_LEN];
     size_t length = 0;
@@ -251,7 +253,7 @@ static void buildContactPath(const char* name, char* out, size_t outSize) {
 
     fileName[length] = '\0';
 
-    snprintf(out, outSize, "%s/%s-%02X%02X%02X.json", SD_DIR_CONTACTS, fileName, peerAddress[3], peerAddress[4], peerAddress[5]);
+    snprintf(out, outSize, "%s/%s-%s.json", SD_DIR_CONTACTS, fileName, peerBadgeId);
 }
 
 static bool saveReceivedContact(const char* json) {
@@ -536,6 +538,10 @@ ExchangeState contactExchangeGetState() {
 
 const char* contactExchangeGetPeerName() {
     return peerName;
+}
+
+const char* contactExchangeGetPeerBadgeId() {
+    return peerBadgeId;
 }
 
 void contactExchangeAccept() {

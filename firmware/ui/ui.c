@@ -757,6 +757,13 @@ static void drawSettingsScreen() {
         fbDrawText(4, barY + barHeight + 60, "RIGHT: NETWORKS", FB_BLACK, 0);
     }
 
+    char badgeId[BLE_BADGE_ID_LEN];
+
+    if (bleGetOwnBadgeId(badgeId)) {
+        int idWidth = strlen(badgeId) * (FB_FONT_WIDTH + 1);
+        fbDrawText(centerX - idWidth / 2, EINK_HEIGHT - 36, badgeId, FB_BLACK, 0);
+    }
+
     int logoWidth = strlen("UHBADGE") * (FB_FONT_WIDTH + 1);
     fbDrawText(centerX - logoWidth / 2, EINK_HEIGHT - 20, "UHBADGE", FB_BLACK, 0);
 }
@@ -829,6 +836,7 @@ static void drawExchangeScreen() {
     fbDrawText(4, 8, "CONTACT EXCHANGE", FB_BLACK, 0);
     fbDrawHline(4, 22, EINK_WIDTH - 8, FB_BLACK);
     fbDrawText(4, 40, message, FB_BLACK, EINK_WIDTH - 8);
+    fbDrawText(4, 64, contactExchangeGetPeerBadgeId(), FB_BLACK, 0);
     fbDrawText(4, 90, contactExchangeGetPeerName(), FB_BLACK, EINK_WIDTH - 8);
 
     if (confirmHint != NULL) {

@@ -119,6 +119,12 @@ void setup() {
     consoleInit(restartedByWatchdog);
 
     settingsRestore();
+
+    // The identifier of the badge comes from the radio module, which could be still off
+    watchdog_update();
+    radioInit(RADIO_USER_SETUP);
+    radioRelease(RADIO_USER_SETUP);
+    watchdog_update();
 }
 
 /* 

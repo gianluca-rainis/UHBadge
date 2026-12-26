@@ -4,6 +4,7 @@
 #include "pico/stdlib.h"
 
 #include <btstack.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -546,6 +547,44 @@ int bleScanDevices(BleDevice* out, int maxCount, uint32_t durationMs) {
 
 void bleGetAddress(uint8_t* out) {
     gap_local_bd_addr(out);
+}
+
+// Changing anything here would change the name of every badge
+void bleGetBadgeId(const uint8_t* address, char* out) {
+    static const char consonants[] = "bdfghjklmnprstvz";
+    static const char vowels[] = "aiou";
+
+    // The first half of the address is the manufacturer, the second one is different in every module
+    uint32_t value = (uint32_t)address[3] << 16 | (uint32_t)address[4] << 8 | address[5];
+
+    // Every step is reversible, so different addresses always give different names, but similar ones do not look alike
+    for (int i = 0; i < 2; i++) {
+        value ^= value >> 12;
+        value = value * 0x9E3779B1 & 0xFFFFFF;
+    }
+
+    value ^= value >> 12;
+
+    for (int i = 0; i < BLE_BADGE_ID_LEN - 1; i += 2) {
+        out[i] = consonants[value >> 2 & 0x0F];
+        out[i + 1] = vowels[value & 0x03];
+        value >>= 6;
+    }
+
+    out[0] = toupper((unsigned char)out[0]);
+    out[BLE_BADGE_ID_LEN - 1] = '\0';
+}
+
+bool bleGetOwnBadgeId(char* out) {
+    uint8_t address[BLE_ADDRESS_LEN];
+
+    if (!radioGetBluetoothAddress(address)) {
+        return false;
+    }
+
+    bleGetBadgeId(address, out);
+
+    return true;
 }
 
 void bleSetExchangeWanted(bool wanted) {

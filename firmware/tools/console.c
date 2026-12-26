@@ -496,7 +496,15 @@ static void btPrintScan() {
 
         printf("%02X:%02X:%02X:%02X:%02X:%02X %4d dBm  ", address[0], address[1], address[2], address[3], address[4], address[5], devices[i].rssi);
         printName(devices[i].name[0] != '\0' ? devices[i].name : "(no name)");
-        printf("%s\n", devices[i].isBadge ? " [UHBadge]" : "");
+
+        if (devices[i].isBadge) {
+            char badgeId[BLE_BADGE_ID_LEN];
+
+            bleGetBadgeId(address, badgeId);
+            printf(" [UHBadge %s]", badgeId);
+        }
+
+        printf("\n");
     }
 
     printf("%d devices found\n", count);
@@ -613,6 +621,9 @@ static void runEink(char* args) {
 }
 
 static void runStatus(char* args) {
+    char badgeId[BLE_BADGE_ID_LEN];
+
+    printf("Badge: %s\n", bleGetOwnBadgeId(badgeId) ? badgeId : "unknown (the radio module does not answer)");
     printf("Uptime: %lu s\n", (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000));
     printf("Last restart: %s\n", lastRestartByWatchdog ? "watchdog (the firmware was blocked)" : "normal");
     printf("SD: %s\n", sdStructureIsReady() ? "ready" : "not ready");
