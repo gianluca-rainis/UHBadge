@@ -937,6 +937,18 @@ void uiInit() {
 }
 
 // The connection and the scan go on in the background: the screen must show when something changes
+static void pollContactNfc() {
+    if (contactNfcState != CONTACT_NFC_SENDING || nfcHasMessage()) {
+        return;
+    }
+
+    contactNfcState = CONTACT_NFC_IDLE;
+
+    if (currentScreen == SCREEN_CONTACT) {
+        needsRedraw = true;
+    }
+}
+
 static void pollSettingsChanges() {
     if (currentScreen != SCREEN_SETTINGS) {
         return;
@@ -980,6 +992,7 @@ void uiUpdate() {
 
     // A press refers to what is on the display now, so it comes before the changes
     if (!hasPress) {
+        pollContactNfc();
         pollSettingsChanges();
         pollExchange();
     }

@@ -17,6 +17,9 @@
     #define NFC_I2C_TIMEOUT_US 10000
     #define NFC_WRITE_TIMEOUT_MS 25 // the ST25DV write cycle is ~5 ms
 
+    #define NFC_CLEAR_AFTER_MS 180000 // the chip would keep the message forever, also with the badge off
+    #define NFC_CLEAR_RETRY_MS 1000
+
     typedef enum {
         NFC_KIND_AUTO,
         NFC_KIND_URL,
@@ -25,8 +28,12 @@
         NFC_KIND_TEXT
     } NfcKind;
 
-    // Returns false if the ST25DV does not answer on the I2C bus
+    // Returns false if the ST25DV does not answer on the I2C bus.
+    // Deletes the message that was in the chip when the badge was turned off.
     bool nfcInit();
+
+    // Deletes the message after NFC_CLEAR_AFTER_MS. To be called from the main loop.
+    void nfcPoll();
     bool nfcIsReady();
 
     // Every write returns true only if the data was written and read back correctly
@@ -45,5 +52,6 @@
     NfcKind nfcKindFromString(const char* name);
 
     bool nfcClear();
+    bool nfcHasMessage(); // true until the message is deleted
     bool nfcFieldDetected();
 #endif

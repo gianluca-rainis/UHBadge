@@ -17,6 +17,8 @@
 #define NFC_TEXT_LANGUAGE "en"
 
 static bool ready = false;
+static bool hasMessage = false;
+static absolute_time_t clearTime;
 
 // ST25DV64K = 8192 bytes of user memory, so the Capability Container is the 8-byte one (magic 0xE2).
 // MLEN = full user memory / 8 = 0x0400: the recommended value for the Android old versions.
@@ -98,6 +100,12 @@ static bool writeNdefMessage(const uint8_t* record, size_t recordLen) {
         return false;
     }
 
+    // Set before writing: a write that fails halfway has to be deleted too
+    if (recordLen > 0) {
+        hasMessage = true;
+        clearTime = make_timeout_time_ms(NFC_CLEAR_AFTER_MS);
+    }
+
     uint8_t image[NFC_RECORD_OFFSET + NFC_MAX_RECORD_LEN + 1];
     size_t imageLen = NFC_RECORD_OFFSET + recordLen + 1;
 
@@ -165,6 +173,12 @@ static uint8_t uriAbbreviationCode(const char* uri, size_t* prefixLen) {
     return 0x00;
 }
 
+static bool isChipEmpty() {
+    uint8_t header[NFC_RECORD_OFFSET];
+
+    return memRead(NFC_USER_MEM_START, header, sizeof(header)) && header[NFC_TLV_TAG_OFFSET] == 0x03 && header[NFC_TLV_LENGTH_OFFSET] == 0;
+}
+
 bool nfcInit() {
     i2c_init(NFC_I2C_PORT, NFC_I2C_BAUDRATE);
     gpio_set_function(GPIO_NFC_SDA, GPIO_FUNC_I2C);
@@ -181,7 +195,25 @@ bool nfcInit() {
 
     ready = i2c_read_timeout_us(NFC_I2C_PORT, NFC_ADDR_USER_MEMORY, &dummy, 1, false, NFC_I2C_TIMEOUT_US) == 1;
 
+    if (ready && !isChipEmpty()) {
+        hasMessage = true;
+        clearTime = get_absolute_time();
+
+        nfcPoll();
+    }
+
     return ready;
+}
+
+void nfcPoll() {
+    if (!hasMessage || !time_reached(clearTime)) {
+        return;
+    }
+
+    // It fails while a phone is reading
+    if (!nfcClear()) {
+        clearTime = make_timeout_time_ms(NFC_CLEAR_RETRY_MS);
+    }
 }
 
 bool nfcIsReady() {
@@ -418,7 +450,17 @@ bool nfcSend(NfcKind kind, const char* value) {
 }
 
 bool nfcClear() {
-    return writeNdefMessage(NULL, 0);
+    if (!writeNdefMessage(NULL, 0)) {
+        return false;
+    }
+
+    hasMessage = false;
+
+    return true;
+}
+
+bool nfcHasMessage() {
+    return hasMessage;
 }
 
 bool nfcFieldDetected() {

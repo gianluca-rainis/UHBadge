@@ -561,7 +561,12 @@ static void runNfc(char* args) {
         return;
     }
 
-    printf("%s\n", nfcSend(kind, value) ? "OK: bring a phone close to the badge" : "NFC write failed (chip not answering, or value too long)");
+    if (nfcSend(kind, value)) {
+        printf("OK: bring a phone close to the badge, it is deleted after %d minutes\n", NFC_CLEAR_AFTER_MS / 60000);
+    }
+    else {
+        printf("NFC write failed (chip not answering, or value too long)\n");
+    }
 }
 
 static void drawChecker() {

@@ -88,6 +88,14 @@ static void pollRadios() {
     crashGuardLeave(previousParts);
 }
 
+static void pollNfc() {
+    int previousParts = crashGuardEnter(CRASH_GUARD_NFC);
+
+    nfcPoll();
+
+    crashGuardLeave(previousParts);
+}
+
 static bool pollSd() {
     if (crashGuardIsBlocked(CRASH_GUARD_SD)) {
         return false;
@@ -215,6 +223,7 @@ void loop() {
     crashGuardPoll();
 
     pollRadios();
+    pollNfc();
 
     if (pollSd()) {
         settingsRestore();
