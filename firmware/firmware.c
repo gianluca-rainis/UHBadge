@@ -9,17 +9,105 @@
 #include "tools/ble.h"
 #include "tools/contactExchange.h"
 #include "tools/console.h"
+#include "tools/crashGuard.h"
 #include "hardware/gpio.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 #include <stdlib.h>
 
+static void startDisplay() {
+    if (crashGuardIsBlocked(CRASH_GUARD_DISPLAY)) {
+        return;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_DISPLAY);
+
+    einkInit();
+    einkClear();
+
+    crashGuardLeave(previousParts);
+}
+
+static void startSd() {
+    if (crashGuardIsBlocked(CRASH_GUARD_SD)) {
+        return;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_SD);
+
+    sdStructureInit();
+
+    crashGuardLeave(previousParts);
+}
+
+static void startNfc() {
+    if (crashGuardIsBlocked(CRASH_GUARD_NFC)) {
+        return;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_NFC);
+
+    // If the chip does not answer, the contacts screen shows ERR when you try to send something
+    nfcInit();
+
+    crashGuardLeave(previousParts);
+}
+
+// The identifier of the badge comes from the radio module, which could be still off
+static void readBadgeId() {
+    if (crashGuardIsBlocked(CRASH_GUARD_BADGE_ID)) {
+        return;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_BADGE_ID);
+
+    watchdog_update();
+    radioInit(RADIO_USER_SETUP);
+    radioRelease(RADIO_USER_SETUP);
+    watchdog_update();
+
+    crashGuardLeave(previousParts);
+}
+
+static void pollRadios() {
+    int wifiPart = wifiIsEnabled() ? CRASH_GUARD_WIFI : 0;
+    int bluetoothPart = bleIsEnabled() ? CRASH_GUARD_BLUETOOTH : 0;
+    int previousParts = crashGuardEnter(wifiPart | bluetoothPart);
+
+    radioPoll();
+
+    crashGuardEnter(wifiPart);
+    wifiPoll();
+    wifiAutoConnectPoll();
+
+    crashGuardEnter(bluetoothPart);
+    blePoll();
+    contactExchangePoll();
+
+    crashGuardLeave(previousParts);
+}
+
+static bool pollSd() {
+    if (crashGuardIsBlocked(CRASH_GUARD_SD)) {
+        return false;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_SD);
+    bool hasChanged = sdStructurePoll();
+
+    crashGuardLeave(previousParts);
+
+    return hasChanged;
+}
+
 /* 
     This function is runned only once at the start of the program.
 */
 void setup() {
     bool restartedByWatchdog = watchdog_enable_caused_reboot(); // to be read before enabling it again
+
+    crashGuardInit(restartedByWatchdog);
 
     watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 
@@ -106,25 +194,16 @@ void setup() {
 
     buttonsInit();
 
-    einkInit();
-    einkClear();
-
-    sdStructureInit();
-
-    // NFC chip: if it does not answer, the contacts screen shows ERR when you try to send something
-    nfcInit();
+    startDisplay();
+    startSd();
+    startNfc();
 
     uiInit();
 
     consoleInit(restartedByWatchdog);
 
     settingsRestore();
-
-    // The identifier of the badge comes from the radio module, which could be still off
-    watchdog_update();
-    radioInit(RADIO_USER_SETUP);
-    radioRelease(RADIO_USER_SETUP);
-    watchdog_update();
+    readBadgeId();
 }
 
 /* 
@@ -133,13 +212,11 @@ void setup() {
 void loop() {
     watchdog_update();
 
-    radioPoll();
-    wifiPoll();
-    wifiAutoConnectPoll();
-    blePoll();
-    contactExchangePoll();
+    crashGuardPoll();
 
-    if (sdStructurePoll()) {
+    pollRadios();
+
+    if (pollSd()) {
         settingsRestore();
         uiRequestRedraw(false);
     }

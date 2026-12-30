@@ -2,6 +2,7 @@
 #include "badgeData.h"
 #include "ble.h"
 #include "contactExchange.h"
+#include "crashGuard.h"
 #include "nfc.h"
 #include "sdStructure.h"
 #include "settings.h"
@@ -602,6 +603,13 @@ static void runEink(char* args) {
         return;
     }
 
+    if (crashGuardIsBlocked(CRASH_GUARD_DISPLAY)) {
+        crashGuardAllow(CRASH_GUARD_DISPLAY);
+        einkInit();
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_DISPLAY);
+
     fbClear();
     fbDrawRect(0, 0, EINK_WIDTH, EINK_HEIGHT, true, FB_BLACK);
     showTestPattern("Black");
@@ -617,7 +625,24 @@ static void runEink(char* args) {
     fbDrawText(8, 8, "UHBADGE DISPLAY TEST 0123456789 ÀÈÉÌÒÙ ÇÑÖ €", FB_BLACK, EINK_WIDTH - 16);
     showTestPattern("Border and text");
 
+    crashGuardLeave(previousParts);
+
     uiRequestRedraw(true);
+}
+
+static void printBlockedParts() {
+    bool isFirst = true;
+
+    for (int i = 0; i < CRASH_GUARD_PART_COUNT; i++) {
+        if (crashGuardIsBlocked(1 << i)) {
+            printf("%s%s", isFirst ? "Not started, the badge kept crashing: " : ", ", crashGuardGetName(1 << i));
+            isFirst = false;
+        }
+    }
+
+    if (!isFirst) {
+        printf("\n  To try again: wifi on, bt on, eink test, or the RUN button for everything\n");
+    }
 }
 
 static void runStatus(char* args) {
@@ -629,6 +654,7 @@ static void runStatus(char* args) {
     printf("SD: %s\n", sdStructureIsReady() ? "ready" : "not ready");
     wifiPrintStatus();
     printf("Bluetooth %s\n", bleIsEnabled() ? "on" : "off");
+    printBlockedParts();
 }
 
 static void runHelp(char* args);

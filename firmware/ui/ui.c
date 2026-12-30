@@ -4,6 +4,7 @@
 #include "../tools/storage.h"
 #include "../tools/badgeData.h"
 #include "../tools/contactExchange.h"
+#include "../tools/crashGuard.h"
 #include "../tools/contactsData.h"
 #include "../tools/qrRender.h"
 #include "../tools/nfc.h"
@@ -873,6 +874,12 @@ static void drawAppsMenuScreen() {
 }
 
 static void renderCurrentScreen() {
+    if (crashGuardIsBlocked(CRASH_GUARD_DISPLAY)) {
+        return;
+    }
+
+    int previousParts = crashGuardEnter(CRASH_GUARD_DISPLAY);
+
     fbClear();
 
     switch (currentScreen) {
@@ -917,6 +924,8 @@ static void renderCurrentScreen() {
 
     partialRefreshCount = isPartial ? partialRefreshCount + 1 : 0;
     lastRefreshMs = to_ms_since_boot(get_absolute_time());
+
+    crashGuardLeave(previousParts);
 }
 
 void uiInit() {

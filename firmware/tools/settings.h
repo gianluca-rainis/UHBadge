@@ -10,5 +10,6 @@
 
     // Turns on what was on before the restart. If the user has never turned the WiFi on or off,
     // it is turned on when a saved network has "autoConnect": true.
+    // What has crashed the badge repeatedly is not turned on.
     void settingsRestore();
 #endif

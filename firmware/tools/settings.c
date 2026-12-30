@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "ble.h"
+#include "crashGuard.h"
 #include "json.h"
 #include "sdStructure.h"
 #include "storage.h"
@@ -61,8 +62,36 @@ static void saveChoices(Choices choices) {
     storageWriteTextFile(SD_PATH_SETTINGS_JSON, json);
 }
 
-bool settingsSetWifi(bool enabled) {
+static void switchWifi(bool enabled) {
+    int previousParts = crashGuardEnter(CRASH_GUARD_WIFI);
+
     wifiSetEnabled(enabled);
+
+    if (wifiIsEnabled()) {
+        crashGuardWatch(CRASH_GUARD_WIFI);
+    }
+
+    crashGuardLeave(previousParts);
+}
+
+static void switchBluetooth(bool enabled) {
+    int previousParts = crashGuardEnter(CRASH_GUARD_BLUETOOTH);
+
+    bleSetEnabled(enabled);
+
+    if (bleIsEnabled()) {
+        crashGuardWatch(CRASH_GUARD_BLUETOOTH);
+    }
+
+    crashGuardLeave(previousParts);
+}
+
+bool settingsSetWifi(bool enabled) {
+    if (enabled) {
+        crashGuardAllow(CRASH_GUARD_WIFI);
+    }
+
+    switchWifi(enabled);
 
     if (wifiIsEnabled() != enabled) {
         return false;
@@ -79,7 +108,11 @@ bool settingsSetWifi(bool enabled) {
 }
 
 bool settingsSetBluetooth(bool enabled) {
-    bleSetEnabled(enabled);
+    if (enabled) {
+        crashGuardAllow(CRASH_GUARD_BLUETOOTH);
+    }
+
+    switchBluetooth(enabled);
 
     if (bleIsEnabled() != enabled) {
         return false;
@@ -108,20 +141,26 @@ void settingsRestore() {
         return;
     }
 
+    int previousParts = crashGuardEnter(CRASH_GUARD_SD);
+
     storageRecoverFile(SD_PATH_SETTINGS_JSON);
 
     Choices choices = loadChoices();
 
     // Loading the firmware of the radio is slow: with a faulty chip the timeouts would add up
-    if (choices.wifi == CHOICE_ON || (choices.wifi == CHOICE_NONE && hasAutoConnectNetworks())) {
+    bool isWifiWanted = choices.wifi == CHOICE_ON || (choices.wifi == CHOICE_NONE && hasAutoConnectNetworks());
+
+    if (isWifiWanted && !crashGuardIsBlocked(CRASH_GUARD_WIFI)) {
         watchdog_update();
-        wifiSetEnabled(true);
+        switchWifi(true);
     }
 
-    if (choices.bluetooth == CHOICE_ON) {
+    if (choices.bluetooth == CHOICE_ON && !crashGuardIsBlocked(CRASH_GUARD_BLUETOOTH)) {
         watchdog_update();
-        bleSetEnabled(true);
+        switchBluetooth(true);
     }
 
     watchdog_update();
+
+    crashGuardLeave(previousParts);
 }
