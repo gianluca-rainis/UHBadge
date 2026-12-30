@@ -3,6 +3,7 @@
 #include "ble.h"
 #include "contactExchange.h"
 #include "crashGuard.h"
+#include "json.h"
 #include "nfc.h"
 #include "sdStructure.h"
 #include "settings.h"
@@ -25,6 +26,10 @@
 #define CONSOLE_FILE_MAX_LEN 16384
 #define CONSOLE_CHUNK_LEN 128
 #define CONSOLE_BT_SCAN_MS 5000
+#define CONSOLE_KEY_MAX_LEN 32
+#define CONSOLE_VALUE_MAX_LEN 256
+#define CONSOLE_PATH_MAX_LEN 96
+#define CONTACT_FILE_EXTENSION ".json"
 #define CONSOLE_EINK_CHECKER_SIZE 8
 
 // A full refresh takes ~2.3s: if it ends much earlier, nothing is driving the BUSY pin
@@ -411,6 +416,45 @@ static void wifiConnectSaved(const char* ssid) {
     uiRequestRedraw(false);
 }
 
+// Returns false if the argument is neither on nor off.
+static bool readOnOff(const char* text, bool* out) {
+    if (text == NULL || (strcasecmp(text, "on") != 0 && strcasecmp(text, "off") != 0)) {
+        return false;
+    }
+
+    *out = strcasecmp(text, "on") == 0;
+
+    return true;
+}
+
+static void printAutoResult(bool isSaved) {
+    if (isSaved) {
+        printf("OK: used from the next start\n");
+    }
+    else {
+        printf("Cannot write %s\n", SD_PATH_SETTINGS_JSON);
+    }
+}
+
+static void wifiSetAuto(char* args) {
+    bool enable;
+
+    if (!readOnOff(nextArgument(&args), &enable)) {
+        printUsage("wifi auto on|off [name]   (without a name: the WiFi itself when the badge starts)");
+
+        return;
+    }
+
+    char* ssid = lastArgument(&args);
+
+    if (ssid != NULL) {
+        printNetworksResult(wifiNetworksSetAutoConnect(ssid, enable));
+    }
+    else {
+        printAutoResult(settingsSetWifiAuto(enable));
+    }
+}
+
 static void runWifi(char* args) {
     char* action = nextArgument(&args);
 
@@ -428,6 +472,10 @@ static void runWifi(char* args) {
     }
     else if (strcasecmp(action, "status") == 0) {
         wifiPrintStatus();
+        printf("When the badge starts: %s\n", settingsGetWifiStart());
+    }
+    else if (strcasecmp(action, "auto") == 0) {
+        wifiSetAuto(args);
     }
     else if (strcasecmp(action, "list") == 0) {
         wifiPrintSaved();
@@ -481,7 +529,7 @@ static void runWifi(char* args) {
         }
     }
     else {
-        printUsage("wifi on|off|status|scan|list|add|remove|connect|disconnect");
+        printUsage("wifi on|off|auto|status|scan|list|add|remove|connect|disconnect");
     }
 }
 
@@ -528,6 +576,18 @@ static void runBt(char* args) {
     }
     else if (strcasecmp(action, "status") == 0) {
         printf("Bluetooth %s\n", bleIsEnabled() ? "on" : "off");
+        printf("When the badge starts: %s\n", settingsGetBluetoothStart());
+    }
+    else if (strcasecmp(action, "auto") == 0) {
+        bool enable;
+
+        if (!readOnOff(nextArgument(&args), &enable)) {
+            printUsage("bt auto on|off");
+
+            return;
+        }
+
+        printAutoResult(settingsSetBluetoothAuto(enable));
     }
     else if (strcasecmp(action, "scan") == 0) {
         if (!bleIsEnabled()) {
@@ -539,8 +599,189 @@ static void runBt(char* args) {
         btPrintScan();
     }
     else {
-        printUsage("bt on|off|status|scan");
+        printUsage("bt on|off|auto|status|scan");
     }
+}
+
+static void printContactFields(const char* path) {
+    static char value[CONSOLE_VALUE_MAX_LEN];
+    char key[CONSOLE_KEY_MAX_LEN];
+
+    if (!storageReadEntireTextFile(path, fileBuf, sizeof(fileBuf))) {
+        printf("Cannot read ");
+        printName(path);
+        printf("\n");
+
+        return;
+    }
+
+    const char* p = fileBuf;
+    const char* end = fileBuf + strlen(fileBuf);
+
+    while (jsonNextStringMember(&p, end, key, sizeof(key), value, sizeof(value))) {
+        printName(key);
+        printf(": ");
+        printName(value[0] != '\0' ? value : "(empty)");
+        printf("\n");
+    }
+}
+
+// Removes the extension from the name. Returns false if it is not the file of a contact.
+static bool readContactName(StorageEntry* entry) {
+    size_t length = strlen(entry->name);
+    size_t extensionLength = strlen(CONTACT_FILE_EXTENSION);
+
+    if (entry->isDirectory || length <= extensionLength || strcasecmp(&entry->name[length - extensionLength], CONTACT_FILE_EXTENSION) != 0) {
+        return false;
+    }
+
+    entry->name[length - extensionLength] = '\0';
+
+    return true;
+}
+
+// The files are called "<name>-<badge>": the name or the badge alone are enough, if there is only one.
+static bool isContactMatch(const char* contact, const char* wanted) {
+    const char* separator = strrchr(contact, '-');
+
+    if (wanted == NULL || strcasecmp(contact, wanted) == 0) {
+        return true;
+    }
+
+    if (separator == NULL) {
+        return false;
+    }
+
+    size_t nameLength = separator - contact;
+
+    return strcasecmp(separator + 1, wanted) == 0 || (strlen(wanted) == nameLength && strncasecmp(contact, wanted, nameLength) == 0);
+}
+
+// Counts the received contacts that match, or all of them if wanted is NULL, and prints them if requested.
+// The last one is copied in found; a contact with exactly the wanted name counts as the only one.
+static int findContacts(const char* wanted, bool print, char* found) {
+    static StorageEntry entries[STORAGE_MAX_ENTRIES];
+    int first = 0;
+    int matches = 0;
+    int count;
+
+    do {
+        watchdog_update();
+        count = storageListDirFrom(SD_DIR_CONTACTS, first, entries);
+        first += count;
+
+        for (int i = 0; i < count; i++) {
+            if (!readContactName(&entries[i]) || !isContactMatch(entries[i].name, wanted)) {
+                continue;
+            }
+
+            matches++;
+
+            if (print) {
+                printName(entries[i].name);
+                printf("\n");
+            }
+
+            if (found != NULL) {
+                strcpy(found, entries[i].name);
+
+                if (strcasecmp(found, wanted) == 0) {
+                    return 1;
+                }
+            }
+        }
+    } while (count == STORAGE_MAX_ENTRIES);
+
+    return matches;
+}
+
+static bool findContactPath(const char* wanted, char* path, size_t pathSize) {
+    char name[STORAGE_MAX_NAME_LEN];
+    int matches = findContacts(wanted, false, name);
+
+    if (matches == 0) {
+        printf("Contact not found: use contacts list\n");
+
+        return false;
+    }
+
+    if (matches > 1) {
+        printf("More than one contact, use the whole name:\n");
+        findContacts(wanted, true, NULL);
+
+        return false;
+    }
+
+    snprintf(path, pathSize, "%s/%s%s", SD_DIR_CONTACTS, name, CONTACT_FILE_EXTENSION);
+
+    return true;
+}
+
+static void runContacts(char* args) {
+    char* action = nextArgument(&args);
+    char* name = lastArgument(&args);
+    char path[CONSOLE_PATH_MAX_LEN];
+
+    if (!sdStructureIsReady()) {
+        printf("SD card not ready\n");
+    }
+    else if (action != NULL && strcasecmp(action, "list") == 0) {
+        printf("%d contacts received\n", findContacts(NULL, true, NULL));
+    }
+    else if (action != NULL && name != NULL && strcasecmp(action, "show") == 0) {
+        if (findContactPath(name, path, sizeof(path))) {
+            printContactFields(path);
+        }
+    }
+    else if (action != NULL && name != NULL && strcasecmp(action, "remove") == 0) {
+        if (findContactPath(name, path, sizeof(path))) {
+            printf("%s\n", storageDeleteFile(path) ? "OK" : "Cannot delete the contact");
+        }
+    }
+    else {
+        printUsage("contacts list, contacts show|remove <name>");
+    }
+}
+
+static void exchangeSetField(const char* field, const char* value) {
+    switch (contactExchangeSetField(field, value)) {
+        case EXCHANGE_FIELD_OK:
+            printf("OK\n");
+            break;
+
+        case EXCHANGE_FIELD_INVALID:
+            printf("Name or value of the field too long\n");
+            break;
+
+        case EXCHANGE_FIELD_TOO_LARGE:
+            printf("The contact would be too long to be sent\n");
+            break;
+
+        case EXCHANGE_FIELD_FILE_ERROR:
+            printf("Cannot update %s\n", SD_PATH_CONTACTS_EXCHANGE_JSON);
+            break;
+    }
+}
+
+static void runExchange(char* args) {
+    char* action = nextArgument(&args);
+
+    if (action != NULL && strcasecmp(action, "show") == 0) {
+        printContactFields(SD_PATH_CONTACTS_EXCHANGE_JSON);
+
+        return;
+    }
+
+    char* field = nextArgument(&args);
+    char* value = lastArgument(&args);
+
+    if (action == NULL || strcasecmp(action, "set") != 0 || field == NULL || field[0] == '\0' || value == NULL) {
+        printUsage("exchange show, exchange set <field> <value>   (\"\" to not send it)");
+
+        return;
+    }
+
+    exchangeSetField(field, value);
 }
 
 static void runNfc(char* args) {
@@ -674,8 +915,10 @@ static const Command commands[] = {
     { "cat",            "cat <file>                         show a file", runCat },
     { "write",          "write <file> <text>                replace a file", runWrite },
     { "setLine",        "setLine <file> <number> <text>     replace a line of a file", runSetLine },
-    { "wifi",           "wifi on|off|status|scan|disconnect\n  wifi list                          saved networks\n  wifi add <name> [password]\n  wifi remove|connect <name>", runWifi },
-    { "bt",             "bt on|off|status|scan", runBt },
+    { "wifi",           "wifi on|off|status|scan|disconnect\n  wifi list                          saved networks\n  wifi add <name> [password]\n  wifi remove|connect <name>\n  wifi auto on|off                   turn it on when the badge starts\n  wifi auto on|off <name>            connect to a saved network by itself", runWifi },
+    { "bt",             "bt on|off|status|scan\n  bt auto on|off                     turn it on when the badge starts", runBt },
+    { "contacts",       "contacts list                      contacts received from the other badges\n  contacts show|remove <name>", runContacts },
+    { "exchange",       "exchange show                      contact given to the other badges\n  exchange set <field> <value>", runExchange },
     { "nfc",            "nfc url|email|phone|text|auto <value>\n  nfc clear", runNfc },
     { "eink",           "eink test                          test the display (~15 s)", runEink }
 };

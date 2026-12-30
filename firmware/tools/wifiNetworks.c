@@ -198,3 +198,21 @@ WifiNetworksResult wifiNetworksRemove(const char* ssid) {
 
     return saveEdited();
 }
+
+WifiNetworksResult wifiNetworksSetAutoConnect(const char* ssid, bool autoConnect) {
+    WifiNetworksResult result = loadForEdit();
+
+    if (result != WIFI_NETWORKS_OK) {
+        return result;
+    }
+
+    int index = findIndex(&editList, ssid);
+
+    if (index < 0) {
+        return WIFI_NETWORKS_NOT_FOUND;
+    }
+
+    editList.networks[index].autoConnect = autoConnect;
+
+    return saveEdited();
+}

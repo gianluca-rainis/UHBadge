@@ -170,6 +170,10 @@ void storageRecoverFile(const char* path) {
 }
 
 int storageListDir(const char* path, StorageEntry* out) {
+    return storageListDirFrom(path, 0, out);
+}
+
+int storageListDirFrom(const char* path, int first, StorageEntry* out) {
     if (!mounted) {
         return 0;
     }
@@ -181,11 +185,18 @@ int storageListDir(const char* path, StorageEntry* out) {
     }
 
     int count = 0;
+    int skipped = 0;
     FILINFO info;
 
     while (count < STORAGE_MAX_ENTRIES) {
         if (f_readdir(&dir, &info) != FR_OK || info.fname[0] == '\0') {
             break;
+        }
+
+        if (skipped < first) {
+            skipped++;
+
+            continue;
         }
 
         strncpy(out[count].name, info.fname, STORAGE_MAX_NAME_LEN - 1);
@@ -232,6 +243,16 @@ bool storageExists(const char* path) {
     FILINFO info;
     
     return f_stat(path, &info) == FR_OK;
+}
+
+bool storageDeleteFile(const char* path) {
+    FILINFO info;
+
+    if (!mounted || f_stat(path, &info) != FR_OK || (info.fattrib & AM_DIR) != 0) {
+        return false;
+    }
+
+    return f_unlink(path) == FR_OK;
 }
 
 bool storageMakeDir(const char* path) {

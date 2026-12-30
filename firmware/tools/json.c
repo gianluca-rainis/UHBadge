@@ -1,4 +1,5 @@
 #include "json.h"
+#include "textEdit.h"
 
 #include <ctype.h>
 #include <stdint.h>
@@ -337,6 +338,34 @@ bool jsonEscape(const char* text, char* out, size_t outSize) {
     }
 
     out[outLen] = '\0';
+
+    return true;
+}
+
+bool jsonSetString(char* json, size_t jsonSize, const char* key, const char* value) {
+    const char* end = json + strlen(json);
+    size_t oldLen;
+    const char* oldValue = jsonFindString(json, end, key, &oldLen);
+
+    if (oldValue != NULL) {
+        return textReplaceRange(json, jsonSize, oldValue - json, oldLen, value);
+    }
+
+    const char* objStart = strchr(json, '{');
+
+    if (objStart == NULL) {
+        return false;
+    }
+
+    const char* next = skipSpaces(objStart + 1, end);
+    const char* parts[] = { "\n    \"", key, "\": \"", value, *next == '}' ? "\"\n" : "\"," };
+
+    // Inserted from the last to the first, always in the same place
+    for (int i = sizeof(parts) / sizeof(parts[0]) - 1; i >= 0; i--) {
+        if (!textReplaceRange(json, jsonSize, objStart + 1 - json, 0, parts[i])) {
+            return false;
+        }
+    }
 
     return true;
 }

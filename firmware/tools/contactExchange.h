@@ -27,6 +27,13 @@
         EXCHANGE_FILE_ERROR // contactsExchange.json is not valid or too long, or the contact could not be saved
     } ExchangeState;
 
+    typedef enum {
+        EXCHANGE_FIELD_OK,
+        EXCHANGE_FIELD_INVALID,   // name or value of the field too long
+        EXCHANGE_FIELD_TOO_LARGE, // the contact could no longer be sent
+        EXCHANGE_FIELD_FILE_ERROR // contactsExchange.json is not valid or could not be written
+    } ExchangeFieldResult;
+
     // Proposes the exchange when another badge gets close, and carries it out when both users accept.
     // Needs the Bluetooth on and the SD. To be called from the main loop.
     void contactExchangePoll();
@@ -43,4 +50,7 @@
 
     // To be called when badge.json may have changed: the other badges see the first name of the owner.
     void contactExchangeRefreshName();
+
+    // Changes, or adds, a field of contactsExchange.json. The empty fields are not sent to the other badges.
+    ExchangeFieldResult contactExchangeSetField(const char* field, const char* value);
 #endif

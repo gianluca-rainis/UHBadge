@@ -22,6 +22,8 @@ typedef enum {
 typedef struct {
     Choice wifi;
     Choice bluetooth;
+    Choice wifiAuto; // CHOICE_NONE = at the start it goes back as it was left
+    Choice bluetoothAuto;
 } Choices;
 
 static Choice readChoice(const char* json, const char* key) {
@@ -36,30 +38,38 @@ static Choice readChoice(const char* json, const char* key) {
 
 static Choices loadChoices() {
     char json[SETTINGS_JSON_MAX_LEN];
-    Choices choices = { CHOICE_NONE, CHOICE_NONE };
+    Choices choices = { CHOICE_NONE, CHOICE_NONE, CHOICE_NONE, CHOICE_NONE };
 
     if (storageReadTextFile(SD_PATH_SETTINGS_JSON, json, sizeof(json))) {
         choices.wifi = readChoice(json, "wifi");
         choices.bluetooth = readChoice(json, "bluetooth");
+        choices.wifiAuto = readChoice(json, "wifiAuto");
+        choices.bluetoothAuto = readChoice(json, "bluetoothAuto");
     }
 
     return choices;
 }
 
-static void saveChoices(Choices choices) {
-    char json[SETTINGS_JSON_MAX_LEN];
-    size_t len = snprintf(json, sizeof(json), "{");
+static void appendChoice(char* json, size_t jsonSize, const char* key, Choice choice) {
+    size_t len = strlen(json);
 
-    if (choices.wifi != CHOICE_NONE) {
-        len += snprintf(&json[len], sizeof(json) - len, "\n    \"wifi\": %s", choices.wifi == CHOICE_ON ? "true" : "false");
+    if (choice != CHOICE_NONE) {
+        snprintf(&json[len], jsonSize - len, "%s\n    \"%s\": %s", len > 1 ? "," : "", key, choice == CHOICE_ON ? "true" : "false");
     }
+}
 
-    if (choices.bluetooth != CHOICE_NONE) {
-        len += snprintf(&json[len], sizeof(json) - len, "%s\n    \"bluetooth\": %s", choices.wifi != CHOICE_NONE ? "," : "", choices.bluetooth == CHOICE_ON ? "true" : "false");
-    }
+static bool saveChoices(Choices choices) {
+    char json[SETTINGS_JSON_MAX_LEN] = "{";
 
+    appendChoice(json, sizeof(json), "wifi", choices.wifi);
+    appendChoice(json, sizeof(json), "bluetooth", choices.bluetooth);
+    appendChoice(json, sizeof(json), "wifiAuto", choices.wifiAuto);
+    appendChoice(json, sizeof(json), "bluetoothAuto", choices.bluetoothAuto);
+
+    size_t len = strlen(json);
     snprintf(&json[len], sizeof(json) - len, "\n}\n");
-    storageWriteTextFile(SD_PATH_SETTINGS_JSON, json);
+
+    return storageWriteTextFile(SD_PATH_SETTINGS_JSON, json);
 }
 
 static void switchWifi(bool enabled) {
@@ -128,6 +138,38 @@ bool settingsSetBluetooth(bool enabled) {
     return true;
 }
 
+bool settingsSetWifiAuto(bool enabled) {
+    Choices choices = loadChoices();
+
+    choices.wifiAuto = enabled ? CHOICE_ON : CHOICE_OFF;
+
+    return saveChoices(choices);
+}
+
+bool settingsSetBluetoothAuto(bool enabled) {
+    Choices choices = loadChoices();
+
+    choices.bluetoothAuto = enabled ? CHOICE_ON : CHOICE_OFF;
+
+    return saveChoices(choices);
+}
+
+static const char* describeStart(Choice choice) {
+    if (choice == CHOICE_NONE) {
+        return "as it was left";
+    }
+
+    return choice == CHOICE_ON ? "always on" : "always off";
+}
+
+const char* settingsGetWifiStart() {
+    return describeStart(loadChoices().wifiAuto);
+}
+
+const char* settingsGetBluetoothStart() {
+    return describeStart(loadChoices().bluetoothAuto);
+}
+
 static bool hasAutoConnectNetworks() {
     static SavedNetworksList saved;
 
@@ -148,14 +190,16 @@ void settingsRestore() {
     Choices choices = loadChoices();
 
     // Loading the firmware of the radio is slow: with a faulty chip the timeouts would add up
-    bool isWifiWanted = choices.wifi == CHOICE_ON || (choices.wifi == CHOICE_NONE && hasAutoConnectNetworks());
+    Choice wifi = choices.wifiAuto != CHOICE_NONE ? choices.wifiAuto : choices.wifi;
+    Choice bluetooth = choices.bluetoothAuto != CHOICE_NONE ? choices.bluetoothAuto : choices.bluetooth;
+    bool isWifiWanted = wifi == CHOICE_ON || (wifi == CHOICE_NONE && hasAutoConnectNetworks());
 
     if (isWifiWanted && !crashGuardIsBlocked(CRASH_GUARD_WIFI)) {
         watchdog_update();
         switchWifi(true);
     }
 
-    if (choices.bluetooth == CHOICE_ON && !crashGuardIsBlocked(CRASH_GUARD_BLUETOOTH)) {
+    if (bluetooth == CHOICE_ON && !crashGuardIsBlocked(CRASH_GUARD_BLUETOOTH)) {
         watchdog_update();
         switchBluetooth(true);
     }

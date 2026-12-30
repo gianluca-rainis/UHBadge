@@ -40,8 +40,13 @@
     void storageRecoverFile(const char* path);
 
     int storageListDir(const char* path, StorageEntry* out);
+
+    // Like storageListDir(), but leaves out the first entries: to be used for the folders with more than STORAGE_MAX_ENTRIES.
+    int storageListDirFrom(const char* path, int first, StorageEntry* out);
+
     bool storageReadBinaryFile(const char* path, uint8_t* buf, size_t bufSize, size_t* bytesRead);
     bool storageExists(const char* path);
+    bool storageDeleteFile(const char* path);
 
     // Creates the directory if it does not exist. Returns true if it was created or it already was a directory.
     bool storageMakeDir(const char* path);

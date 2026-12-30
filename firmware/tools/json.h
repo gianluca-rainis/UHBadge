@@ -30,4 +30,8 @@
 
     // Escapes a text to be written between quotes. Returns false if it does not fit in out.
     bool jsonEscape(const char* text, char* out, size_t outSize);
+
+    // Changes the string value of the key in the object, or adds the key. Both texts must be already escaped.
+    // Returns false if it does not fit: in that case the content of json is no longer valid.
+    bool jsonSetString(char* json, size_t jsonSize, const char* key, const char* value);
 #endif

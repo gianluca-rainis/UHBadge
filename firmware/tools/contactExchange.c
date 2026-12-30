@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #define CONTACT_JSON_MAX_LEN 2048
 #define CONTACT_KEY_MAX_LEN 32
@@ -215,18 +216,18 @@ static bool buildContact(const char* json, const char* defaultName, char* out, s
     return length < outSize;
 }
 
-static bool loadOwnContact(char* nameOut, size_t nameSize) {
+static bool buildOwnContact(char* nameOut, size_t nameSize) {
     BadgeData badge;
     char badgeName[BADGE_FIELD_MAX_LEN * 2];
 
     badgeDataLoad(&badge);
     snprintf(badgeName, sizeof(badgeName), "%s%s%s", badge.firstName, badge.firstName[0] != '\0' && badge.lastName[0] != '\0' ? " " : "", badge.lastName);
 
-    if (!storageReadEntireTextFile(SD_PATH_CONTACTS_EXCHANGE_JSON, fileJson, sizeof(fileJson))) {
-        return false;
-    }
-
     return buildContact(fileJson, badgeName, contactJson, BLE_LINK_MESSAGE_MAX_LEN - 1, nameOut, nameSize);
+}
+
+static bool loadOwnContact(char* nameOut, size_t nameSize) {
+    return storageReadEntireTextFile(SD_PATH_CONTACTS_EXCHANGE_JSON, fileJson, sizeof(fileJson)) && buildOwnContact(nameOut, nameSize);
 }
 
 // Characters not allowed by FAT are replaced. The identifier of the badge distinguishes people with the same name.
@@ -585,4 +586,54 @@ void contactExchangeRefreshName() {
     badgeDataLoad(&badge);
 
     bleStartAdvertising(badge.firstName[0] != '\0' ? badge.firstName : "UHBadge");
+}
+
+// "Email" has to change "email", not to add a second field
+static void useExistingSpelling(char* field, size_t fieldSize) {
+    static char value[CONTACT_VALUE_MAX_LEN];
+    char key[CONTACT_KEY_MAX_LEN];
+
+    const char* p = fileJson;
+    const char* end = fileJson + strlen(fileJson);
+
+    while (jsonNextStringMember(&p, end, key, sizeof(key), value, sizeof(value))) {
+        if (strcasecmp(key, field) == 0) {
+            snprintf(field, fieldSize, "%s", key);
+
+            return;
+        }
+    }
+}
+
+ExchangeFieldResult contactExchangeSetField(const char* field, const char* value) {
+    static char escapedValue[JSON_ESCAPED_LEN(CONTACT_VALUE_MAX_LEN)];
+    char escapedKey[JSON_ESCAPED_LEN(CONTACT_KEY_MAX_LEN)];
+    char key[CONTACT_KEY_MAX_LEN];
+    char ownName[EXCHANGE_NAME_MAX_LEN];
+
+    if (field[0] == '\0' || strlen(field) >= sizeof(key) || strlen(value) >= CONTACT_VALUE_MAX_LEN) {
+        return EXCHANGE_FIELD_INVALID;
+    }
+
+    if (!storageReadEntireTextFile(SD_PATH_CONTACTS_EXCHANGE_JSON, fileJson, sizeof(fileJson))) {
+        return EXCHANGE_FIELD_FILE_ERROR;
+    }
+
+    const char* objStart = strchr(fileJson, '{');
+
+    if (objStart == NULL || jsonFindClosing(objStart, fileJson + strlen(fileJson)) == NULL) {
+        return EXCHANGE_FIELD_FILE_ERROR;
+    }
+
+    strcpy(key, field);
+    useExistingSpelling(key, sizeof(key));
+
+    jsonEscape(key, escapedKey, sizeof(escapedKey));
+    jsonEscape(value, escapedValue, sizeof(escapedValue));
+
+    if (!jsonSetString(fileJson, sizeof(fileJson), escapedKey, escapedValue) || !buildOwnContact(ownName, sizeof(ownName))) {
+        return EXCHANGE_FIELD_TOO_LARGE;
+    }
+
+    return storageWriteTextFile(SD_PATH_CONTACTS_EXCHANGE_JSON, fileJson) ? EXCHANGE_FIELD_OK : EXCHANGE_FIELD_FILE_ERROR;
 }

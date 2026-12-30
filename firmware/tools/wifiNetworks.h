@@ -38,4 +38,5 @@
     // If the network is already saved, its password is replaced. An empty password means an open network.
     WifiNetworksResult wifiNetworksAdd(const char* ssid, const char* password);
     WifiNetworksResult wifiNetworksRemove(const char* ssid);
+    WifiNetworksResult wifiNetworksSetAutoConnect(const char* ssid, bool autoConnect);
 #endif

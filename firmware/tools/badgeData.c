@@ -1,9 +1,7 @@
 #include "badgeData.h"
 #include "json.h"
 #include "storage.h"
-#include "textEdit.h"
 
-#include <ctype.h>
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -53,25 +51,6 @@ void badgeDataLoad(BadgeData* out) {
     return;
 }
 
-static bool addJsonStringField(char* json, size_t jsonSize, const char* key, const char* value) {
-    const char* objStart = strchr(json, '{');
-
-    if (objStart == NULL) {
-        return false;
-    }
-
-    const char* next = objStart + 1;
-
-    while (isspace((unsigned char)*next)) {
-        next++;
-    }
-
-    char entry[JSON_ESCAPED_LEN(BADGE_IMAGE_PATH_MAX_LEN) + 32];
-    snprintf(entry, sizeof(entry), "\n    \"%s\": \"%s\"%s", key, value, *next == '}' ? "\n" : ",");
-
-    return textReplaceRange(json, jsonSize, objStart + 1 - json, 0, entry);
-}
-
 BadgeSetResult badgeDataSetField(const char* field, const char* value) {
     const BadgeField* target = NULL;
 
@@ -97,18 +76,7 @@ BadgeSetResult badgeDataSetField(const char* field, const char* value) {
         return BADGE_SET_FILE_ERROR;
     }
 
-    size_t oldLen;
-    const char* oldValue = jsonFindString(jsonBuf, jsonBuf + strlen(jsonBuf), target->name, &oldLen);
-    bool edited;
-
-    if (oldValue != NULL) {
-        edited = textReplaceRange(jsonBuf, sizeof(jsonBuf), oldValue - jsonBuf, oldLen, escaped);
-    }
-    else {
-        edited = addJsonStringField(jsonBuf, sizeof(jsonBuf), target->name, escaped);
-    }
-
-    if (!edited || !storageWriteTextFile(BADGE_DATA_PATH, jsonBuf)) {
+    if (!jsonSetString(jsonBuf, sizeof(jsonBuf), target->name, escaped) || !storageWriteTextFile(BADGE_DATA_PATH, jsonBuf)) {
         return BADGE_SET_FILE_ERROR;
     }
 
